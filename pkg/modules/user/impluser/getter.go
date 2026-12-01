@@ -218,6 +218,21 @@ func (module *getter) GetRolesByUserID(ctx context.Context, userID valuer.UUID) 
 	return userRoles, nil
 }
 
+func (module *getter) GetRolesByServiceAccountID(ctx context.Context, serviceAccountID valuer.UUID) ([]*authtypes.Role, error) {
+	roles, err := module.userRoleStore.GetRolesByServiceAccountID(ctx, serviceAccountID)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, role := range roles {
+		if role == nil {
+			return nil, errors.New(errors.TypeInternal, authtypes.ErrCodeRoleNotFound, "role not found for service account role entry")
+		}
+	}
+
+	return roles, nil
+}
+
 func (module *getter) GetUserRoleByOrgIDAndID(ctx context.Context, orgID valuer.UUID, id valuer.UUID) (*authtypes.UserRole, error) {
 	return module.userRoleStore.GetUserRoleByOrgIDAndID(ctx, orgID, id)
 }

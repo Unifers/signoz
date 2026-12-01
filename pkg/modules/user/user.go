@@ -93,6 +93,10 @@ type Getter interface {
 	// Gets user_role with roles entries from db
 	GetRolesByUserID(ctx context.Context, userID valuer.UUID) ([]*authtypes.UserRole, error)
 
+	// Gets the roles assigned to a service account (the principal behind an
+	// API key); used by authtypes.GetUserAllowedProjects.
+	GetRolesByServiceAccountID(ctx context.Context, serviceAccountID valuer.UUID) ([]*authtypes.Role, error)
+
 	// Gets a single user role by org id and id.
 	GetUserRoleByOrgIDAndID(ctx context.Context, orgID valuer.UUID, id valuer.UUID) (*authtypes.UserRole, error)
 

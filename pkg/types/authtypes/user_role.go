@@ -127,4 +127,7 @@ type UserRoleStore interface {
 
 	// delete a single user role entry by user id and role id
 	DeleteUserRoleByUserIDAndRoleID(ctx context.Context, userID valuer.UUID, roleID valuer.UUID) error
+
+	// get the roles assigned to a service account (service_account_role)
+	GetRolesByServiceAccountID(ctx context.Context, serviceAccountID valuer.UUID) ([]*Role, error)
 }

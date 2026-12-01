@@ -6,6 +6,7 @@ import (
 	"github.com/SigNoz/signoz/pkg/factory"
 	"github.com/SigNoz/signoz/pkg/sqlstore"
 	"github.com/SigNoz/signoz/pkg/types/authtypes"
+	"github.com/SigNoz/signoz/pkg/types/serviceaccounttypes"
 	"github.com/SigNoz/signoz/pkg/valuer"
 	"github.com/uptrace/bun"
 )
@@ -57,6 +58,27 @@ func (store *userRoleStore) GetUserRoleByOrgIDAndID(ctx context.Context, orgID v
 	}
 
 	return userRole, nil
+}
+
+func (store *userRoleStore) GetRolesByServiceAccountID(ctx context.Context, serviceAccountID valuer.UUID) ([]*authtypes.Role, error) {
+	serviceAccountRoles := make([]*serviceaccounttypes.ServiceAccountRole, 0)
+
+	err := store.sqlstore.
+		BunDBCtx(ctx).
+		NewSelect().
+		Model(&serviceAccountRoles).
+		Relation("Role").
+		Where("service_account_id = ?", serviceAccountID).
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	roles := make([]*authtypes.Role, 0, len(serviceAccountRoles))
+	for _, sar := range serviceAccountRoles {
+		roles = append(roles, sar.Role)
+	}
+	return roles, nil
 }
 
 func (store *userRoleStore) CreateUserRoles(ctx context.Context, userRoles []*authtypes.UserRole) error {

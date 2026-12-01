@@ -351,3 +351,111 @@ func TestAllProjectsMarkerConstant(t *testing.T) {
 		t.Fatalf("modern 'All Services' should match IsAllProjects")
 	}
 }
+// fakeServiceAccountGetter also resolves service-account roles, like user.Getter.
+type fakeServiceAccountGetter struct {
+	fakeGetter
+	saRoles      []*Role
+	saErr        error
+	saCalledWith valuer.UUID
+}
+
+func (f *fakeServiceAccountGetter) GetRolesByServiceAccountID(_ context.Context, id valuer.UUID) ([]*Role, error) {
+	f.saCalledWith = id
+	return f.saRoles, f.saErr
+}
+
+func ctxWithServiceAccount(saID string) context.Context {
+	// API-key identities carry a nil UserID, not an empty one.
+	return NewContextWithClaims(context.Background(), Claims{
+		UserID:           "00000000-0000-0000-0000-000000000000",
+		ServiceAccountID: saID,
+		Principal:        PrincipalServiceAccount,
+	})
+}
+
+func TestGetUserAllowedProjects_ServiceAccount(t *testing.T) {
+	saID := "00000000-0000-0000-0000-0000000000bb"
+
+	t.Run("managed role on service account grants unrestricted", func(t *testing.T) {
+		g := &fakeServiceAccountGetter{saRoles: []*Role{{Name: "signoz-admin", Type: RoleTypeManaged}}}
+		access, err := GetUserAllowedProjects(ctxWithServiceAccount(saID), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !access.Unrestricted {
+			t.Fatalf("expected Unrestricted=true, got %+v", access)
+		}
+		if g.saCalledWith != mustUUID(t, saID) {
+			t.Fatalf("expected lookup by service account id %s, got %s", saID, g.saCalledWith)
+		}
+		if g.calledWith != (valuer.UUID{}) {
+			t.Fatalf("user roles must not be consulted for a service account, called with %s", g.calledWith)
+		}
+	})
+
+	t.Run("custom role on service account restricts to its projects", func(t *testing.T) {
+		g := &fakeServiceAccountGetter{saRoles: []*Role{
+			roleWithProjects(t, "traky-alerts", []ProjectPermissionRecord{{Project: "Traky", Alerts: "write"}}),
+		}}
+		access, err := GetUserAllowedProjects(ctxWithServiceAccount(saID), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if access.Unrestricted || !access.Includes("Traky") || access.Includes("Vahan") {
+			t.Fatalf("expected access to Traky only, got %+v", access)
+		}
+	})
+
+	t.Run("All Services on service account grants unrestricted", func(t *testing.T) {
+		g := &fakeServiceAccountGetter{saRoles: []*Role{
+			roleWithProjects(t, "everything", []ProjectPermissionRecord{{Project: AllProjectsMarker}}),
+		}}
+		access, err := GetUserAllowedProjects(ctxWithServiceAccount(saID), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !access.Unrestricted {
+			t.Fatalf("expected Unrestricted=true, got %+v", access)
+		}
+	})
+
+	t.Run("service account without roles is denied", func(t *testing.T) {
+		g := &fakeServiceAccountGetter{}
+		access, err := GetUserAllowedProjects(ctxWithServiceAccount(saID), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if access.Unrestricted || access.Includes("Traky") {
+			t.Fatalf("expected deny, got %+v", access)
+		}
+	})
+
+	t.Run("service account role lookup error propagates", func(t *testing.T) {
+		g := &fakeServiceAccountGetter{saErr: errors.New("db down")}
+		if _, err := GetUserAllowedProjects(ctxWithServiceAccount(saID), g); err == nil {
+			t.Fatalf("expected error to propagate")
+		}
+	})
+
+	t.Run("getter without service account support denies", func(t *testing.T) {
+		g := &fakeGetter{roles: []*UserRole{{Role: &Role{Type: RoleTypeManaged}}}}
+		access, err := GetUserAllowedProjects(ctxWithServiceAccount(saID), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if access.Unrestricted || access.Includes("Traky") {
+			t.Fatalf("expected deny, got %+v", access)
+		}
+	})
+
+	t.Run("invalid service account id denies", func(t *testing.T) {
+		g := &fakeServiceAccountGetter{saRoles: []*Role{{Type: RoleTypeManaged}}}
+		access, err := GetUserAllowedProjects(ctxWithServiceAccount("not-a-uuid"), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if access.Unrestricted {
+			t.Fatalf("expected deny, got %+v", access)
+		}
+	})
+}

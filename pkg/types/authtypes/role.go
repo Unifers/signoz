@@ -234,7 +234,19 @@ func GetUserAllowedProjects(ctx context.Context, getter GetUserAllowedProjectsGe
 	}
 
 	claims, err := ClaimsFromContext(ctx)
-	if err != nil || claims.UserID == "" {
+	if err != nil {
+		return UserAllowedProjects{Unrestricted: true, Allowed: nil}, nil
+	}
+
+	// API keys authenticate as a service account: the claims carry a
+	// ServiceAccountID and a nil UserID, so the service account's own roles
+	// (service_account_role) decide access, not user_role. Without this every
+	// API key was looked up as the nil user, found no roles and was denied.
+	if claims.Principal == PrincipalServiceAccount {
+		return getServiceAccountAllowedProjects(ctx, getter, claims.ServiceAccountID)
+	}
+
+	if claims.UserID == "" {
 		return UserAllowedProjects{Unrestricted: true, Allowed: nil}, nil
 	}
 
@@ -248,9 +260,44 @@ func GetUserAllowedProjects(ctx context.Context, getter GetUserAllowedProjectsGe
 		return UserAllowedProjects{}, err
 	}
 
+	roles := make([]*Role, 0, len(userRoles))
 	for _, ur := range userRoles {
-		if ur.Role != nil && ur.Role.Type == RoleTypeManaged {
-			return UserAllowedProjects{Unrestricted: true, Allowed: nil}, nil
+		roles = append(roles, ur.Role)
+	}
+	return allowedProjectsFromRoles(roles), nil
+}
+
+// getServiceAccountAllowedProjects resolves access for an API-key request.
+// A getter that cannot look up service-account roles, or an unparseable
+// service account id, is default-deny.
+func getServiceAccountAllowedProjects(ctx context.Context, getter GetUserAllowedProjectsGetter, serviceAccountID string) (UserAllowedProjects, error) {
+	denied := UserAllowedProjects{Unrestricted: false, Allowed: map[string]bool{}}
+
+	saGetter, ok := getter.(ServiceAccountRolesGetter)
+	if !ok {
+		return denied, nil
+	}
+
+	saUUID, err := valuer.NewUUID(serviceAccountID)
+	if err != nil {
+		return denied, nil
+	}
+
+	roles, err := saGetter.GetRolesByServiceAccountID(ctx, saUUID)
+	if err != nil {
+		return UserAllowedProjects{}, err
+	}
+	return allowedProjectsFromRoles(roles), nil
+}
+
+// allowedProjectsFromRoles applies the access rules shared by users and
+// service accounts: any managed role, or a custom role with an "All Services"
+// record, is unrestricted; otherwise access is the union of the custom roles'
+// project records, and no roles at all means no access.
+func allowedProjectsFromRoles(roles []*Role) UserAllowedProjects {
+	for _, role := range roles {
+		if role != nil && role.Type == RoleTypeManaged {
+			return UserAllowedProjects{Unrestricted: true, Allowed: nil}
 		}
 	}
 
@@ -258,12 +305,12 @@ func GetUserAllowedProjects(ctx context.Context, getter GetUserAllowedProjectsGe
 	hasCustomRole := false
 	hasAllProjectsAccess := false
 
-	for _, ur := range userRoles {
-		if ur.Role == nil {
+	for _, role := range roles {
+		if role == nil {
 			continue
 		}
 		hasCustomRole = true
-		records, err := ur.Role.ExtractProjectPermissions()
+		records, err := role.ExtractProjectPermissions()
 		if err != nil {
 			continue
 		}
@@ -276,20 +323,28 @@ func GetUserAllowedProjects(ctx context.Context, getter GetUserAllowedProjectsGe
 	}
 
 	if !hasCustomRole {
-		return UserAllowedProjects{Unrestricted: false, Allowed: map[string]bool{}}, nil
+		return UserAllowedProjects{Unrestricted: false, Allowed: map[string]bool{}}
 	}
 
 	if hasAllProjectsAccess {
-		return UserAllowedProjects{Unrestricted: true, Allowed: nil}, nil
+		return UserAllowedProjects{Unrestricted: true, Allowed: nil}
 	}
 
-	return UserAllowedProjects{Unrestricted: false, Allowed: allowed}, nil
+	return UserAllowedProjects{Unrestricted: false, Allowed: allowed}
 }
 
 // GetUserAllowedProjectsGetter is the narrow contract GetUserAllowedProjects
 // needs from the user module. user.Getter satisfies this interface.
 type GetUserAllowedProjectsGetter interface {
 	GetRolesByUserID(ctx context.Context, userID valuer.UUID) ([]*UserRole, error)
+}
+
+// ServiceAccountRolesGetter is implemented by getters that can resolve the
+// roles of a service account (the principal behind an API key). user.Getter
+// satisfies it; GetUserAllowedProjects denies service accounts when the
+// getter does not.
+type ServiceAccountRolesGetter interface {
+	GetRolesByServiceAccountID(ctx context.Context, serviceAccountID valuer.UUID) ([]*Role, error)
 }
 
 func (role *Role) ErrIfManaged() error {
