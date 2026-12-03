@@ -138,6 +138,35 @@ Outer:
 	return xxhash.Sum64(b)
 }
 
+// AnnotationLabelPrefix marks query result labels that carry information for
+// alert templates only, such as request or failure counts. They are available
+// in annotations ({{$ann_requests}}) but are not part of the alert's identity:
+// a value that changes on every evaluation must not resolve the alert and fire
+// a new one.
+const AnnotationLabelPrefix = "ann_"
+
+// IsAnnotationLabel reports whether name is a template-only label.
+func IsAnnotationLabel(name string) bool {
+	return strings.HasPrefix(name, AnnotationLabelPrefix)
+}
+
+// WithoutAnnotationLabels returns the labels that identify an alert, dropping
+// template-only labels. It returns ls itself when there are none.
+func (ls Labels) WithoutAnnotationLabels() Labels {
+	for _, l := range ls {
+		if IsAnnotationLabel(l.Name) {
+			res := make(Labels, 0, len(ls))
+			for _, l := range ls {
+				if !IsAnnotationLabel(l.Name) {
+					res = append(res, l)
+				}
+			}
+			return res
+		}
+	}
+	return ls
+}
+
 // Copy returns a copy of the labels.
 func (ls Labels) Copy() Labels {
 	res := make(Labels, len(ls))

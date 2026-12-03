@@ -1960,3 +1960,115 @@ func TestThresholdEval_RequireMinPoints(t *testing.T) {
 		})
 	}
 }
+
+// Template-only labels (ann_*) reach annotations but are not part of the
+// alert's identity: a count that changes between evaluations keeps updating
+// the same alert instead of resolving it and firing a new one.
+func TestThresholdRuleAnnotationLabels(t *testing.T) {
+	target := 50.0
+	postableRule := ruletypes.PostableRule{
+		AlertName: "Annotation labels test",
+		AlertType: ruletypes.AlertTypeTraces,
+		RuleType:  ruletypes.RuleTypeThreshold,
+		Evaluation: &ruletypes.EvaluationEnvelope{Kind: ruletypes.RollingEvaluation, Spec: ruletypes.RollingWindow{
+			EvalWindow: valuer.MustParseTextDuration("5m"),
+			Frequency:  valuer.MustParseTextDuration("1m"),
+		}},
+		RuleCondition: &ruletypes.RuleCondition{
+			CompositeQuery: &ruletypes.AlertCompositeQuery{
+				QueryType: ruletypes.QueryTypeBuilder,
+				Queries: []qbtypes.QueryEnvelope{{
+					Type: qbtypes.QueryTypeBuilder,
+					Spec: qbtypes.QueryBuilderQuery[qbtypes.TraceAggregation]{
+						Name:         "A",
+						StepInterval: qbtypes.Step{Duration: time.Minute},
+						Aggregations: []qbtypes.TraceAggregation{{Expression: "p95(duration_nano)"}},
+						Signal:       telemetrytypes.SignalTraces,
+						Filter:       &qbtypes.Filter{Expression: "http.method = 'GET'"},
+					},
+				}},
+			},
+			Thresholds: &ruletypes.RuleThresholdData{
+				Kind: ruletypes.BasicThresholdKind,
+				Spec: ruletypes.BasicRuleThresholds{{
+					Name:            "critical",
+					TargetValue:     &target,
+					MatchType:       ruletypes.AtleastOnce,
+					CompareOperator: ruletypes.ValueIsAbove,
+				}},
+			},
+		},
+		Annotations: map[string]string{
+			"description": "{{$endpoint}}: {{$ann_failed}} of {{$ann_requests}} failed, previous {{$ann_prev_red_at}}",
+		},
+	}
+
+	cols := []cmock.ColumnType{
+		{Name: "value", Type: "Float64"},
+		{Name: "endpoint", Type: "String"},
+		{Name: "ann_requests", Type: "Float64"},
+		{Name: "ann_failed", Type: "Float64"},
+		{Name: "ann_prev_red_at", Type: "String"},
+		{Name: "timestamp", Type: "DateTime"},
+	}
+	evals := []struct {
+		requests, failed float64
+		want             string
+	}{
+		{150, 149, "/a: 149 of 150 failed, previous none"},
+		{300, 290, "/a: 290 of 300 failed, previous none"},
+	}
+
+	logger := instrumentationtest.New().Logger()
+	externalURL := mustParseURL(t, "http://localhost:8080")
+	var rule *ThresholdRule
+	var firstLabels ruletypes.Labels
+
+	for idx, e := range evals {
+		telemetryStore := telemetrystoretest.New(telemetrystore.Config{}, &queryMatcherAny{})
+		rows := cmock.NewRows(cols, [][]any{{100 * e.failed / e.requests, "/a", e.requests, e.failed, "none", time.Now()}})
+		telemetryStore.Mock().ExpectQuery("SELECT any").
+			WithArgs(nil, nil, nil, nil, nil, nil, nil).
+			WillReturnRows(rows)
+		querier := prepareQuerierForTraces(t, telemetryStore, map[string][]*telemetrytypes.TelemetryFieldKey{
+			"http.method": {{
+				Name:          "http.method",
+				FieldContext:  telemetrytypes.FieldContextAttribute,
+				FieldDataType: telemetrytypes.FieldDataTypeString,
+			}},
+		})
+
+		next, err := NewThresholdRule("69", valuer.GenerateUUID(), &postableRule, querier, logger, externalURL)
+		require.NoError(t, err)
+		if rule != nil {
+			// Keep the alert state of the previous evaluation, as the rule manager does.
+			next.Active = rule.Active
+		}
+		rule = next
+
+		alertsFound, err := rule.Eval(context.Background(), time.Now())
+		require.NoError(t, err)
+		require.Equal(t, 1, alertsFound, "eval %d", idx)
+		require.Len(t, rule.Active, 1, "eval %d: the same alert, not a new one", idx)
+
+		for _, alert := range rule.Active {
+			assert.False(t, alert.Labels.Has("ann_requests"), "eval %d", idx)
+			assert.False(t, alert.QueryResultLabels.Has("ann_failed"), "eval %d", idx)
+			assert.Equal(t, "/a", alert.Labels.Get("endpoint"), "eval %d", idx)
+			assert.Equal(t, e.want, alert.Annotations.Get("description"), "eval %d", idx)
+			if firstLabels == nil {
+				firstLabels = alert.Labels
+			} else {
+				assert.Equal(t, firstLabels.Hash(), alert.Labels.Hash(), "eval %d", idx)
+			}
+		}
+	}
+}
+
+func TestLabelsWithoutAnnotationLabels(t *testing.T) {
+	ls := ruletypes.FromStrings("endpoint", "/a", "ann_requests", "10", "method", "GET")
+	assert.Equal(t, ruletypes.FromStrings("endpoint", "/a", "method", "GET"), ls.WithoutAnnotationLabels())
+
+	plain := ruletypes.FromStrings("endpoint", "/a")
+	assert.Equal(t, plain, plain.WithoutAnnotationLabels())
+}

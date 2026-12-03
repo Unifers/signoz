@@ -56,9 +56,19 @@
       <td align="center" style="padding:0">
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;border:1px solid #e2e2e2;border-radius:12px;overflow:hidden">
 
+          {{- /* Firing emails are red, resolved ones green, anything else grey. */ -}}
+          {{- $accent := "#718096" }}{{ $tint := "#fafafa" }}{{ $border := "#e8e8e8" }}{{ $banner := "NOTIFICATION" -}}
+          {{- if eq .Alert.Status "firing" }}{{ $accent = "#e53e3e" }}{{ $tint = "#fff5f5" }}{{ $border = "#fed7d7" }}{{ $banner = "● FIRING" -}}
+          {{- else if eq .Alert.Status "resolved" }}{{ $accent = "#38a169" }}{{ $tint = "#f0fff4" }}{{ $border = "#c6f6d5" }}{{ $banner = "✓ RESOLVED" }}{{ end }}
+          <tr>
+            <td align="center" style="padding:10px 20px;background:{{$accent}};color:#fff;font-size:13px;font-weight:700;letter-spacing:1px">
+              {{$banner}}
+            </td>
+          </tr>
+
           <tr>
             <td align="center" style="padding:20px 20px 12px">
-              <h2 style="margin:0 0 8px;font-size:20px;color:#333">{{.Title}}</h2>
+              <h2 style="margin:0 0 8px;font-size:20px;color:{{$accent}}">{{.Title}}</h2>
               <p style="margin:0;font-size:14px;color:#666">
                 Status: <strong>{{.Alert.Status}}</strong>
                 {{if .Alert.TotalFiring}} | Firing: <strong style="color:#e53e3e">{{.Alert.TotalFiring}}</strong>{{end}}
@@ -80,7 +90,7 @@
             <td style="padding:8px 20px">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td style="padding:16px;background:#fafafa;border:1px solid #e8e8e8;border-radius:6px">
+                  <td style="padding:16px;background:{{$tint}};border:1px solid {{$border}};border-left:4px solid {{$accent}};border-radius:6px">
                     {{.}}
                   </td>
                 </tr>

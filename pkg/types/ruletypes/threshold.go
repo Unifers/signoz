@@ -217,7 +217,8 @@ func (r BasicRuleThresholds) Eval(s *qbtypes.TimeSeries, unit string, evalData E
 		if threshold.RecoveryTarget == nil {
 			continue
 		}
-		sampleLabels := PrepareSampleLabelsForRule(series.Labels, threshold.Name)
+		// Active alerts are keyed without template-only labels (see AnnotationLabelPrefix).
+		sampleLabels := PrepareSampleLabelsForRule(series.Labels, threshold.Name).WithoutAnnotationLabels()
 		alertHash := sampleLabels.Hash()
 		// check if alert is active and then check if recovery threshold matches
 		if evalData.HasActiveAlert(alertHash) {

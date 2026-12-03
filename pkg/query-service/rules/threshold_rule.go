@@ -314,8 +314,12 @@ func (r *ThresholdRule) Eval(ctx context.Context, ts time.Time) (int, error) {
 			return result
 		}
 
-		lb := ruletypes.NewBuilder(smpl.Metric...).Del(ruletypes.MetricNameLabel).Del(ruletypes.TemporalityLabel)
-		resultLabels := ruletypes.NewBuilder(smpl.Metric...).Del(ruletypes.MetricNameLabel).Del(ruletypes.TemporalityLabel).Labels()
+		// Template-only labels (ann_*) are in the template data above but stay
+		// out of the alert's labels, so values that change on every evaluation
+		// (counts, timestamps) do not resolve the alert and fire a new one.
+		identity := smpl.Metric.WithoutAnnotationLabels()
+		lb := ruletypes.NewBuilder(identity...).Del(ruletypes.MetricNameLabel).Del(ruletypes.TemporalityLabel)
+		resultLabels := ruletypes.NewBuilder(identity...).Del(ruletypes.MetricNameLabel).Del(ruletypes.TemporalityLabel).Labels()
 
 		for name, value := range r.labels.Map() {
 			lb.Set(name, expand(value))
@@ -339,14 +343,14 @@ func (r *ThresholdRule) Eval(ctx context.Context, ts time.Time) (int, error) {
 		// label set, but different timestamps, together.
 		switch r.typ {
 		case ruletypes.AlertTypeTraces:
-			params := r.prepareParamsForTraces(ctx, ts, smpl.Metric)
+			params := r.prepareParamsForTraces(ctx, ts, identity)
 			if len(params) > 0 {
 				link := r.ExternalURL("traces-explorer", params)
 				r.logger.InfoContext(ctx, "adding traces link to annotations", slog.String("annotation.link", link))
 				annotations = append(annotations, ruletypes.Label{Name: ruletypes.AnnotationRelatedTraces, Value: link})
 			}
 		case ruletypes.AlertTypeLogs:
-			params := r.prepareParamsForLogs(ctx, ts, smpl.Metric)
+			params := r.prepareParamsForLogs(ctx, ts, identity)
 			if len(params) > 0 {
 				link := r.ExternalURL("logs/logs-explorer", params)
 				r.logger.InfoContext(ctx, "adding logs link to annotations", slog.String("annotation.link", link))
