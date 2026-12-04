@@ -43,3 +43,18 @@ func TestGetHostMetrics(t *testing.T) {
 	// Verify Disks Info
 	assert.NotNil(t, result.Disks)
 }
+
+func TestAggregateStorage(t *testing.T) {
+	disks := []HostDiskUsage{
+		{Device: "/dev/disk3s1s1", Mountpoint: "/", TotalBytes: 1000, UsedBytes: 650, FreeBytes: 350},
+		{Device: "/dev/disk3s6", Mountpoint: "/System/Volumes/VM", TotalBytes: 1000, UsedBytes: 650, FreeBytes: 350},
+		{Device: "/dev/disk3s5", Mountpoint: "/System/Volumes/Data", TotalBytes: 1000, UsedBytes: 650, FreeBytes: 350},
+		{Device: "/dev/disk4s1", Mountpoint: "/Volumes/External", TotalBytes: 500, UsedBytes: 100, FreeBytes: 400},
+	}
+
+	total, used, free := aggregateStorage(disks)
+
+	assert.Equal(t, uint64(1500), total)
+	assert.Equal(t, uint64(750), used)
+	assert.Equal(t, uint64(750), free)
+}

@@ -74,6 +74,25 @@ func round2(val float64) float64 {
 	return math.Round(val*100) / 100
 }
 
+// aggregateStorage sums overall storage, counting each filesystem once.
+// Volumes sharing one backing store (APFS volumes in a container, bind
+// mounts) report the same total and free bytes under different devices.
+func aggregateStorage(disks []HostDiskUsage) (total, used, free uint64) {
+	type capacity struct{ total, free uint64 }
+	seen := make(map[capacity]bool)
+	for _, d := range disks {
+		key := capacity{d.TotalBytes, d.FreeBytes}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		total += d.TotalBytes
+		used += d.UsedBytes
+		free += d.FreeBytes
+	}
+	return total, used, free
+}
+
 func isIgnoredFSType(fstype string) bool {
 	ignored := map[string]bool{
 		"tmpfs":       true,
@@ -161,7 +180,6 @@ func (aH *APIHandler) getHostMetrics(w http.ResponseWriter, r *http.Request) {
 	partitions, err := disk.PartitionsWithContext(ctx, false)
 	if err == nil {
 		seenMounts := make(map[string]bool)
-		seenDevices := make(map[string]bool)
 
 		for _, p := range partitions {
 			if isIgnoredFSType(p.Fstype) {
@@ -192,15 +210,9 @@ func (aH *APIHandler) getHostMetrics(w http.ResponseWriter, r *http.Request) {
 				UsedPercent: round2(usage.UsedPercent),
 			}
 			res.Disks = append(res.Disks, diskItem)
-
-			// Aggregate overall storage across unique devices to prevent duplicate counts
-			if !seenDevices[p.Device] {
-				seenDevices[p.Device] = true
-				res.TotalStorageBytes += usage.Total
-				res.UsedStorageBytes += usage.Used
-				res.FreeStorageBytes += usage.Free
-			}
 		}
+
+		res.TotalStorageBytes, res.UsedStorageBytes, res.FreeStorageBytes = aggregateStorage(res.Disks)
 
 		if res.TotalStorageBytes > 0 {
 			res.StorageUsedPercent = round2((float64(res.UsedStorageBytes) / float64(res.TotalStorageBytes)) * 100)
