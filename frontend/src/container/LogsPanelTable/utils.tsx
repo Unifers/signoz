@@ -3,7 +3,7 @@ import { TableColumnsType as ColumnsType } from 'antd';
 import { Typography } from '@signozhq/ui/typography';
 import { TimestampInput } from 'hooks/useTimezoneFormatter/useTimezoneFormatter';
 import { RowData } from 'lib/query/createTableColumnsFromQuery';
-import { Widgets } from 'types/api/dashboard/getAll';
+import { Widgets } from 'types/api/widgets/widget';
 import { IField } from 'types/api/logs/fields';
 
 export const getLogPanelColumnsList = (
@@ -27,21 +27,48 @@ export const getLogPanelColumnsList = (
 				render: (value: ReactNode): JSX.Element => {
 					if (name === 'timestamp') {
 						return (
-							<Typography.Text>
+							<Typography
+								variant="paragraph"
+								size="base"
+								weight="regular"
+								color="inherit"
+								as="span"
+								textOverflow="wrap"
+							>
 								{formatTimezoneAdjustedTimestamp(value as string)}
-							</Typography.Text>
+							</Typography>
 						);
 					}
 
 					if (name === 'body') {
 						return (
-							<Typography.Text truncate={1} data-testid={name}>
+							<Typography
+								variant="paragraph"
+								size="base"
+								weight="regular"
+								color="inherit"
+								as="p"
+								textOverflow="ellipsis"
+								data-testid={name}
+							>
 								{value}
-							</Typography.Text>
+							</Typography>
 						);
 					}
 
-					return <Typography.Text data-testid={name}>{value}</Typography.Text>;
+					return (
+						<Typography
+							variant="paragraph"
+							size="base"
+							weight="regular"
+							color="inherit"
+							as="span"
+							textOverflow="wrap"
+							data-testid={name}
+						>
+							{value}
+						</Typography>
+					);
 				},
 				responsive: ['md'],
 			};

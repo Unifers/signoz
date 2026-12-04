@@ -1,5 +1,15 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { render } from 'tests/test-utils';
+import ROUTES from 'constants/routes';
+import { getCurrentLocation } from 'lib/router/navigation';
+import {
+	getAppContextMock,
+	render,
+	screen,
+	userEvent,
+	waitFor,
+} from 'tests/test-utils';
+import { IUser } from 'providers/App/types';
+import { USER_ROLES } from 'types/roles';
+
 import MetricsApplication from './MetricsApplication';
 
 // The page reads the URL's :servicename param and then renders tabs only
@@ -7,21 +17,9 @@ import MetricsApplication from './MetricsApplication';
 // hooks/components so the test isolates the access-check decision.
 
 const mockUseServicesList = jest.fn();
-const mockUseGetMyUser = jest.fn();
-const mockPush = jest.fn();
 
 jest.mock('hooks/useServicesList', () => ({
 	useServicesList: (): unknown => mockUseServicesList(),
-}));
-
-jest.mock('api/generated/services/users', () => ({
-	useGetMyUser: (): unknown => mockUseGetMyUser(),
-}));
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useHistory: (): { push: jest.Mock } => ({ push: mockPush }),
-	useParams: (): { servicename: string } => ({ servicename: 'Arka' }),
 }));
 
 jest.mock('pages/MetricsApplication/useMetricsApplicationTabKey', () => ({
@@ -54,22 +52,26 @@ jest.mock('container/MetricsApplication/Tabs/External', () => ({
 	default: (): JSX.Element => <div data-testid="tab-external" />,
 }));
 
-describe('MetricsApplication - service access check', () => {
-	beforeEach(() => {
-		mockPush.mockClear();
-		mockUseGetMyUser.mockReturnValue({
-			data: undefined,
-			isLoading: false,
-		});
+function renderWithUserRoles(userRoles: IUser['userRoles']): void {
+	const { user } = getAppContextMock(USER_ROLES.VIEWER);
+	render(<MetricsApplication />, undefined, {
+		initialRoute: '/services/Arka',
+		routePath: ROUTES.SERVICE_METRICS,
+		appContextOverrides: { user: { ...user, userRoles } },
 	});
+}
 
+describe('MetricsApplication - service access check', () => {
 	it('renders the tabs when the user is allowed to access the service', () => {
 		mockUseServicesList.mockReturnValue({
 			data: ['traky-api', 'Arka'],
 			isLoading: false,
 		});
 
-		render(<MetricsApplication />, undefined, { initialRoute: '/services/Arka' });
+		render(<MetricsApplication />, undefined, {
+			initialRoute: '/services/Arka',
+			routePath: ROUTES.SERVICE_METRICS,
+		});
 
 		expect(screen.queryByTestId('service-access-denied-banner')).toBeNull();
 		expect(screen.getByTestId('tab-overview')).toBeInTheDocument();
@@ -81,7 +83,10 @@ describe('MetricsApplication - service access check', () => {
 			isLoading: false,
 		});
 
-		render(<MetricsApplication />, undefined, { initialRoute: '/services/Arka' });
+		render(<MetricsApplication />, undefined, {
+			initialRoute: '/services/Arka',
+			routePath: ROUTES.SERVICE_METRICS,
+		});
 
 		await waitFor(() => {
 			expect(
@@ -101,14 +106,19 @@ describe('MetricsApplication - service access check', () => {
 			isLoading: false,
 		});
 
-		render(<MetricsApplication />, undefined, { initialRoute: '/services/Arka' });
+		render(<MetricsApplication />, undefined, {
+			initialRoute: '/services/Arka',
+			routePath: ROUTES.SERVICE_METRICS,
+		});
 
 		const backButton = await screen.findByTestId(
 			'service-access-denied-back-button',
 		);
-		fireEvent.click(backButton);
+		await userEvent.setup().click(backButton);
 
-		expect(mockPush).toHaveBeenCalledWith('/services');
+		await waitFor(() => {
+			expect(getCurrentLocation().pathname).toBe(ROUTES.APPLICATION);
+		});
 	});
 
 	it('renders a loading skeleton while the allowed services are being fetched', () => {
@@ -117,7 +127,10 @@ describe('MetricsApplication - service access check', () => {
 			isLoading: true,
 		});
 
-		render(<MetricsApplication />, undefined, { initialRoute: '/services/Arka' });
+		render(<MetricsApplication />, undefined, {
+			initialRoute: '/services/Arka',
+			routePath: ROUTES.SERVICE_METRICS,
+		});
 
 		expect(screen.getByTestId('metrics-application-loading')).toBeInTheDocument();
 		expect(screen.queryByTestId('service-access-denied-banner')).toBeNull();
@@ -133,7 +146,10 @@ describe('MetricsApplication - service access check', () => {
 			error: new Error('network down'),
 		});
 
-		render(<MetricsApplication />, undefined, { initialRoute: '/services/Arka' });
+		render(<MetricsApplication />, undefined, {
+			initialRoute: '/services/Arka',
+			routePath: ROUTES.SERVICE_METRICS,
+		});
 
 		expect(screen.queryByTestId('service-access-denied-banner')).toBeNull();
 		expect(screen.getByTestId('tab-overview')).toBeInTheDocument();
@@ -148,99 +164,59 @@ describe('MetricsApplication - service access check', () => {
 		});
 
 		it('renders External tab when user has a managed role', () => {
-			mockUseGetMyUser.mockReturnValue({
-				data: {
-					data: {
-						userRoles: [
-							{
-								role: {
-									type: 'managed',
-									name: 'Viewer',
-								},
-							},
-						],
+			renderWithUserRoles([
+				{
+					role: {
+						type: 'managed',
+						name: 'Viewer',
 					},
 				},
-			});
-
-			render(<MetricsApplication />, undefined, {
-				initialRoute: '/services/Arka',
-			});
+			] as IUser['userRoles']);
 
 			expect(screen.getByText('External Metrics')).toBeInTheDocument();
 		});
 
 		it('renders External tab when custom role has read access for the service', () => {
-			mockUseGetMyUser.mockReturnValue({
-				data: {
-					data: {
-						userRoles: [
-							{
-								role: {
-									type: 'custom',
-									name: 'CustomRole',
-									description:
-										'Desc [signoz_metadata:{"projectPermissions":[{"project":"Arka","externalApi":"read"}]}]',
-								},
-							},
-						],
+			renderWithUserRoles([
+				{
+					role: {
+						type: 'custom',
+						name: 'CustomRole',
+						description:
+							'Desc [signoz_metadata:{"projectPermissions":[{"project":"Arka","externalApi":"read"}]}]',
 					},
 				},
-			});
-
-			render(<MetricsApplication />, undefined, {
-				initialRoute: '/services/Arka',
-			});
+			] as IUser['userRoles']);
 
 			expect(screen.getByText('External Metrics')).toBeInTheDocument();
 		});
 
 		it('renders External tab when custom role has read access for All Services', () => {
-			mockUseGetMyUser.mockReturnValue({
-				data: {
-					data: {
-						userRoles: [
-							{
-								role: {
-									type: 'custom',
-									name: 'CustomRole',
-									description:
-										'Desc [signoz_metadata:{"projectPermissions":[{"project":"All Services","externalApi":"read"}]}]',
-								},
-							},
-						],
+			renderWithUserRoles([
+				{
+					role: {
+						type: 'custom',
+						name: 'CustomRole',
+						description:
+							'Desc [signoz_metadata:{"projectPermissions":[{"project":"All Services","externalApi":"read"}]}]',
 					},
 				},
-			});
-
-			render(<MetricsApplication />, undefined, {
-				initialRoute: '/services/Arka',
-			});
+			] as IUser['userRoles']);
 
 			expect(screen.getByText('External Metrics')).toBeInTheDocument();
 		});
 
 		it('hides External tab when custom role has externalApi: none for the service', () => {
-			mockUseGetMyUser.mockReturnValue({
-				data: {
-					data: {
-						userRoles: [
-							{
-								role: {
-									type: 'custom',
-									name: 'CustomRole',
-									description:
-										'Desc [signoz_metadata:{"projectPermissions":[{"project":"Arka","externalApi":"none"}]}]',
-								},
-							},
-						],
+			renderWithUserRoles([
+				{
+					role: {
+						type: 'custom',
+						name: 'CustomRole',
+						description:
+							'Desc [signoz_metadata:{"projectPermissions":[{"project":"Arka","externalApi":"none"}]}]',
 					},
 				},
-			});
-
-			render(<MetricsApplication />, undefined, {
-				initialRoute: '/services/Arka',
-			});
+			] as IUser['userRoles']);
 
 			expect(screen.queryByText('External Metrics')).toBeNull();
 		});

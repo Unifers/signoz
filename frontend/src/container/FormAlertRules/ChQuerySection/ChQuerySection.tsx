@@ -1,10 +1,11 @@
+import { SolidInfoCircle } from '@signozhq/icons';
 import { Callout } from '@signozhq/ui/callout';
-import ClickHouseQueryBuilder from 'container/NewWidget/LeftContainer/QuerySection/QueryBuilder/ClickHouse/query';
+import ClickHouseQueryBuilder from 'container/QueryBuilder/rawQueryEditors/ClickHouse/query';
 import { useQueryBuilder } from 'hooks/queryBuilder/useQueryBuilder';
 import { AlertTypes } from 'types/api/alerts/alertTypes';
 import DOCLINKS from 'utils/docLinks';
 
-import 'container/NewWidget/LeftContainer/QuerySection/QueryBuilder/ClickHouse/ClickHouse.styles.scss';
+import 'container/QueryBuilder/rawQueryEditors/ClickHouse/ClickHouse.styles.scss';
 
 const ALERT_TYPE_DOC_LINK: Partial<Record<AlertTypes, string>> = {
 	[AlertTypes.LOGS_BASED_ALERT]: DOCLINKS.QUERY_CLICKHOUSE_LOGS,
@@ -32,25 +33,21 @@ function ChQuerySection({ alertType }: ChQuerySectionProps): JSX.Element {
 		<>
 			{docLink && (
 				<div className="info-banner-wrapper">
-					<Callout
-						type="info"
-						showIcon
-						title={
-							<span>
-								<a href={docLink} target="_blank" rel="noopener">
-									Learn to write faster, optimized queries
-								</a>
-								{showAgentSkill && (
-									<>
-										{' · Using AI? '}
-										<a href={DOCLINKS.AGENT_SKILL_INSTALL} target="_blank" rel="noopener">
-											Install the SigNoz ClickHouse query agent skill
-										</a>
-									</>
-								)}
-							</span>
-						}
-					/>
+					<Callout color="primary" size="sm" icon={<SolidInfoCircle />}>
+						<span>
+							<Callout.Link href={docLink} target="_blank">
+								Learn to write faster, optimized queries
+							</Callout.Link>
+							{showAgentSkill && (
+								<>
+									{' · Using AI? '}
+									<Callout.Link href={DOCLINKS.AGENT_SKILL_INSTALL} target="_blank">
+										Install the SigNoz ClickHouse query agent skill
+									</Callout.Link>
+								</>
+							)}
+						</span>
+					</Callout>
 				</div>
 			)}
 			<ClickHouseQueryBuilder

@@ -60,20 +60,15 @@
 			background: var(--primary);
 		}
 
-		:global(.ant-row) {
+		:global(.raw-log-row) {
 			width: fit-content;
 		}
-	}
-
-	.skeletonContainer {
-		height: 100%;
-		padding: 16px;
 	}
 }
 
 .listContainer {
 	flex: 1;
-	height: calc(100vh - 312px) !important;
+	height: calc(100vh - 330px) !important;
 	display: flex;
 	height: 100%;
 

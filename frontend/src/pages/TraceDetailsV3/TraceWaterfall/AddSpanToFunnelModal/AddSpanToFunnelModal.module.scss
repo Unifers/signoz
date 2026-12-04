@@ -28,34 +28,6 @@
 		border-top: 1px solid var(--l2-border);
 		padding: 16px !important;
 
-		.saveButton {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			gap: 4px;
-			color: var(--l1-foreground);
-			font-size: 12px;
-			font-weight: 500;
-			line-height: 24px;
-			width: 135px;
-
-			:global(.ant-btn-icon) {
-				display: flex;
-			}
-
-			&:disabled {
-				color: var(--l2-foreground);
-
-				:global(.ant-btn-icon svg) {
-					stroke: var(--l2-foreground);
-				}
-			}
-		}
-
-		.discardButton {
-			background: var(--l3-background);
-		}
-
 		:global(.ant-btn) {
 			border-radius: 2px;
 			padding: 4px 8px;
@@ -71,6 +43,10 @@
 	// Funnel-detail view overrides — only when the inner wrapper has
 	// `.isDetails` applied alongside `.root`.
 	&.isDetails {
+		> [data-slot='button'] {
+			margin-bottom: 14px;
+		}
+
 		:global(.traces-funnel-details) {
 			height: unset;
 
@@ -124,46 +100,11 @@
 
 .searchInput {
 	flex: 1;
-	padding: 6px 8px;
-	background: var(--l3-background);
-
-	height: 18px;
 	margin-inline-end: 6px;
 
 	svg {
 		opacity: 0.4;
 	}
-
-	input {
-		font-size: 14px;
-		line-height: 18px;
-		letter-spacing: -0.07px;
-		font-weight: 400;
-		background: var(--l3-background);
-	}
-
-	input::placeholder {
-		color: var(--l2-foreground);
-		opacity: 0.6;
-	}
-}
-
-.createButton {
-	width: 153px;
-	padding: 4px 8px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 4px;
-	flex-shrink: 0;
-	border-radius: 2px;
-	background: var(--l3-background);
-	border: none;
-	box-shadow: none;
-	color: var(--l2-foreground);
-	font-size: 12px;
-	font-weight: 500;
-	line-height: 24px;
 }
 
 .list {
@@ -185,20 +126,6 @@
 			}
 		}
 	}
-}
-
-.spinner {
-	height: 400px;
-}
-
-.backButton {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--l2-foreground);
-	font-size: 14px;
-	line-height: 20px;
-	margin-bottom: 14px;
 }
 
 .detailsView {

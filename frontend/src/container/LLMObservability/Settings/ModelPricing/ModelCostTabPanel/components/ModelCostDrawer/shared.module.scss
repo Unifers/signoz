@@ -10,22 +10,9 @@
 	gap: var(--spacing-3);
 }
 
-.drawerSection .help,
-.help {
-	margin: 0;
-}
-
-.help code {
-	padding: 1px var(--spacing-2);
-	border-radius: 3px;
-	background: var(--l3-background);
-	font-size: 10px;
-}
-
 .drawerSurface {
 	padding: var(--spacing-7);
 	border-radius: 6px;
-	background: var(--l2-background);
 	border: 1px solid var(--l2-border);
 }
 
@@ -40,12 +27,19 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--spacing-2);
-	font-size: var(--periscope-font-size-small);
+	font-size: var(--label-small-400-font-size);
 	color: var(--l3-foreground);
 }
 
 .required {
 	color: var(--accent-cherry);
+}
+
+/* Single treatment for every label in the drawer, so field labels and the */
+.fieldLabel {
+	font-weight: var(--paragraph-base-500-font-weight);
+	line-height: var(--spacing-10);
+	color: var(--l2-foreground);
 }
 
 .pricingField {

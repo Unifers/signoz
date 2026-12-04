@@ -1,12 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ConfirmDialog } from '@signozhq/ui/dialog';
+import { AlertDialog } from '@signozhq/ui/alert-dialog';
 import { Divider } from '@signozhq/ui/divider';
-import { ToggleGroupSimple } from '@signozhq/ui/toggle-group';
+import { ToggleGroup } from '@signozhq/ui/toggle-group';
 import { Typography } from '@signozhq/ui/typography';
 
 import { PermissionScope } from '../../types';
 import { getResourcePanel } from '../../permissions.config';
 import ItemInputSelector from './ItemInputSelector';
+import TelemetrySelectorWizard from './TelemetrySelectorWizard';
 
 import styles from './ActionToggle.module.scss';
 import { AuthZResource, AuthZVerb } from 'lib/authz/hooks/useAuthZ/types';
@@ -39,10 +40,13 @@ function ActionToggle({
 	onSelectedIdsChange,
 	hasError = false,
 }: ActionToggleProps): JSX.Element {
+	const panel = getResourcePanel(resource);
+
 	const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
 	const [pendingScope, setPendingScope] = useState<PermissionScope | null>(null);
 
 	const displayLabel = getActionLabel(action);
+	const selectorTestId = `${resource}-${action}`;
 
 	const scopeItems: Array<{ value: PermissionScope; label: string }> =
 		useMemo(() => {
@@ -102,16 +106,24 @@ function ActionToggle({
 				data-testid={`action-toggle-${resource}-${action}`}
 			>
 				<div className={styles.actionToggleHeader}>
-					<Typography as="span" size="base">
+					<Typography
+						variant="paragraph"
+						size="base"
+						weight="regular"
+						color="inherit"
+						as="span"
+						textOverflow="wrap"
+					>
 						{displayLabel}
 					</Typography>
-					<ToggleGroupSimple
+					<ToggleGroup
+						variant="outlined"
+						color="secondary"
 						type="single"
 						size="sm"
 						value={scope}
 						onChange={handleToggleChange}
 						items={scopeItems}
-						className={styles.actionToggleScopeToggle}
 						testId={`action-toggle-scope-${resource}-${action}`}
 					/>
 				</div>
@@ -121,30 +133,48 @@ function ActionToggle({
 						<Divider />
 
 						<ItemInputSelector
-							placeholder={getResourcePanel(resource).selectorPlaceholder}
+							placeholder={panel.selectorPlaceholder}
 							selectedIds={selectedIds}
 							onChange={onSelectedIdsChange}
-							docsAnchor={getResourcePanel(resource).docsAnchor}
+							testId={selectorTestId}
+							docsAnchor={panel.docsAnchor}
 							hasError={hasError}
+							prefixElement={
+								panel.selectorType === 'telemetryBuilder' ? (
+									<TelemetrySelectorWizard
+										resource={resource}
+										testId={selectorTestId}
+										onAdd={(selector): void => {
+											if (!selectedIds.includes(selector)) {
+												onSelectedIdsChange([...selectedIds, selector]);
+											}
+										}}
+									/>
+								) : null
+							}
 						/>
 					</div>
 				)}
 			</div>
 
-			<ConfirmDialog
+			<AlertDialog
 				open={confirmDialogOpen}
-				onOpenChange={(next): void => {
-					if (!next) {
-						handleCancelScopeChange();
-					}
-				}}
 				title="Change permission scope?"
+				testId={`action-toggle-scope-dialog-${resource}-${action}`}
 				confirmText="Change scope"
+				color="danger"
 				cancelText="Cancel"
 				onConfirm={handleConfirmScopeChange}
 				onCancel={handleCancelScopeChange}
 			>
-				<Typography>
+				<Typography
+					variant="paragraph"
+					size="base"
+					weight="regular"
+					color="inherit"
+					as="span"
+					textOverflow="wrap"
+				>
 					You have {selectedIds.length} item{selectedIds.length > 1 ? 's' : ''}{' '}
 					selected. Changing the scope will clear your current items.
 					<br />
@@ -152,7 +182,7 @@ function ActionToggle({
 					Don&apos;t worry, this doesn&apos;t update this role yet, it only confirms
 					that you want to clear the items.
 				</Typography>
-			</ConfirmDialog>
+			</AlertDialog>
 		</>
 	);
 }

@@ -90,8 +90,6 @@ queries.active
 .devenv/**/tmp/**
 .qodo
 
-.dev
-
 ### Python ###
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -233,3 +231,10 @@ pyrightconfig.json
 
 
 deploy/.env
+
+# dev
+.dev/
+.deepsec/
+.deepsec.zip
+.claude/worktrees/
+.claude/settings.local.json

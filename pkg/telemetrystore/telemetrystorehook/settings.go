@@ -30,6 +30,10 @@ func (h *provider) BeforeQuery(ctx context.Context, _ *telemetrystore.QueryEvent
 
 	settings["log_comment"] = ctxtypes.CommentFromContext(ctx).String()
 
+	// The result model has no Variant type: mismatched types must fail with the
+	// no-common-type error rather than become a Variant (the 26.8 default).
+	settings["use_variant_as_common_type"] = 0
+
 	if ctx.Value("enforce_max_result_rows") != nil {
 		settings["max_result_rows"] = h.settings.MaxResultRows
 	}
@@ -71,10 +75,6 @@ func (h *provider) BeforeQuery(ctx context.Context, _ *telemetrystore.QueryEvent
 		settings["max_rows_to_group_by"] = ctx.Value("max_rows_to_group_by").(int)
 		settings["result_overflow_mode"] = ctx.Value("result_overflow_mode")
 	}
-
-	// TODO(srikanthccv): enable it when the "Cannot read all data" issue is fixed
-	// https://github.com/ClickHouse/ClickHouse/issues/82283
-	settings["secondary_indices_enable_bulk_filtering"] = false
 
 	ctx = clickhouse.Context(ctx, clickhouse.WithSettings(settings))
 	return ctx

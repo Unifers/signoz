@@ -1,7 +1,7 @@
 .feedback {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--spacing-4);
 	padding: 4px 2px 0;
 	// Driven by MessageBubble's --feedback-opacity (0 normally, 1 on hover/visible).
 	opacity: var(--feedback-opacity, 0);
@@ -11,38 +11,26 @@
 		--feedback-opacity: 1;
 		opacity: 1;
 	}
+
+	// Lines the icons up with the full page's indented reply text.
+	&.fullPage {
+		padding-left: var(--spacing-4);
+	}
 }
 
 .actions {
 	display: flex;
 	align-items: center;
 	gap: 2px;
-}
 
-.btn {
-	width: 24px !important;
-	height: 24px !important;
-	min-height: 0 !important;
-	padding: 0 !important;
-	display: inline-flex !important;
-	align-items: center !important;
-	justify-content: center !important;
-	color: var(--l3-foreground) !important;
-
-	&:hover {
-		color: var(--l1-foreground) !important;
+	> [data-vote='positive'][aria-pressed='true'] {
+		--button-variant-ghost-color: var(--accent-primary);
+		--button-variant-ghost-hover-color: var(--accent-primary);
 	}
 
-	&.active {
-		color: var(--accent-forest) !important;
-	}
-
-	&.votedUp {
-		color: var(--accent-primary) !important;
-	}
-
-	&.votedDown {
-		color: var(--accent-cherry) !important;
+	> [data-vote='negative'][aria-pressed='true'] {
+		--button-variant-ghost-color: var(--accent-cherry);
+		--button-variant-ghost-hover-color: var(--accent-cherry);
 	}
 }
 
@@ -80,10 +68,4 @@
 		border-color: var(--accent-primary);
 		box-shadow: 0 0 0 1px var(--accent-primary);
 	}
-}
-
-.feedbackDialogFooter {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
 }

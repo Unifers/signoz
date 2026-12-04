@@ -14,17 +14,24 @@ function NoRuleEmptyState({
 }: NoRuleEmptyStateProps): JSX.Element {
 	return (
 		<div className={styles.emptyState} data-testid="volume-control-empty">
-			<Typography.Text size="small" color="muted">
+			<Typography
+				variant="paragraph"
+				size="small"
+				weight="regular"
+				color="secondary"
+				as="span"
+				textOverflow="wrap"
+			>
 				No volume control rule. All series are retained. Aggregate away
 				high-cardinality attributes to reduce cost.
-			</Typography.Text>
+			</Typography>
 			{canManage && (
 				<Button
+					size="md"
 					variant="solid"
 					color="primary"
-					className={styles.setupButton}
 					onClick={onSetup}
-					data-testid="volume-control-setup"
+					testId="volume-control-setup"
 				>
 					Set up volume control
 				</Button>

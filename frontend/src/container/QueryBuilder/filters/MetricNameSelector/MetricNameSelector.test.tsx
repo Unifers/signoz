@@ -1,16 +1,9 @@
 import { useEffect, useState } from 'react';
-import {
-	fireEvent,
-	render,
-	screen,
-	waitFor,
-	within,
-} from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from 'tests/test-utils';
 import {
 	MetricsexplorertypesListMetricDTO,
 	MetrictypesTypeDTO,
 } from 'api/generated/services/sigNoz.schemas';
-import { ENTITY_VERSION_V5 } from 'constants/app';
 import { ATTRIBUTE_TYPES } from 'constants/queryBuilder';
 import { useQueryOperations } from 'hooks/queryBuilder/useQueryBuilderOperations';
 import { DataTypes } from 'types/api/queryBuilder/queryAutocompleteResponse';
@@ -31,7 +24,7 @@ jest.mock('hooks/useDebounce', () => ({
 	default: <T,>(value: T): T => value,
 }));
 
-jest.mock('../QueryBuilderSearch/OptionRenderer', () => ({
+jest.mock('../OptionRenderer/OptionRenderer', () => ({
 	__esModule: true,
 	default: ({ value }: { value: string }): JSX.Element => <span>{value}</span>,
 }));
@@ -120,7 +113,6 @@ function MetricQueryHarness({ query }: { query: IBuilderQuery }): JSX.Element {
 		useQueryOperations({
 			query,
 			index: 0,
-			entityVersion: ENTITY_VERSION_V5,
 		});
 
 	return (
@@ -215,14 +207,15 @@ describe('MetricNameSelector', () => {
 			queryKey: ['/api/v2/metrics'],
 		});
 
-		const { container } = render(
-			<MetricNameSelector query={makeQuery()} onChange={jest.fn()} />,
-		);
+		render(<MetricNameSelector query={makeQuery()} onChange={jest.fn()} />);
 
 		const input = screen.getByRole('combobox');
 		fireEvent.change(input, { target: { value: 'test' } });
 
-		expect(container.querySelector('.ant-spin-spinning')).toBeInTheDocument();
+		expect(screen.getByTestId('metric-name-selector-loading')).toHaveAttribute(
+			'aria-busy',
+			'true',
+		);
 	});
 
 	it('preserves metric search text for signalSource normalization transition (undefined -> empty)', async () => {
@@ -393,12 +386,13 @@ describe('selecting a metric type updates the aggregation options', () => {
 		]);
 	});
 
-	it('non-monotonic Sum metric is treated as Gauge', () => {
+	it('cumulative non-monotonic Sum metric is treated as Gauge', () => {
 		returnMetrics([
 			makeMetric({
 				metricName: 'active_connections',
 				type: MetrictypesTypeDTO.sum,
 				isMonotonic: false,
+				temporality: 'cumulative' as never,
 			}),
 		]);
 
@@ -418,6 +412,36 @@ describe('selecting a metric type updates the aggregation options', () => {
 			'Max',
 			'Count',
 			'Count Distinct',
+		]);
+		expect(getOptionLabels('space-agg-options')).toStrictEqual([
+			'Sum',
+			'Avg',
+			'Min',
+			'Max',
+		]);
+	});
+
+	it('delta non-monotonic Sum metric is treated as Sum', () => {
+		returnMetrics([
+			makeMetric({
+				metricName: 'queue_depth_delta',
+				type: MetrictypesTypeDTO.sum,
+				isMonotonic: false,
+				temporality: 'delta' as never,
+			}),
+		]);
+
+		render(<MetricQueryHarness query={makeQuery()} />);
+
+		const input = screen.getByRole('combobox');
+		fireEvent.change(input, {
+			target: { value: 'queue_depth_delta' },
+		});
+		fireEvent.blur(input);
+
+		expect(getOptionLabels('time-agg-options')).toStrictEqual([
+			'Rate',
+			'Increase',
 		]);
 		expect(getOptionLabels('space-agg-options')).toStrictEqual([
 			'Sum',
@@ -536,7 +560,6 @@ function StatefulMetricQueryHarness({
 		useQueryOperations({
 			query,
 			index: 0,
-			entityVersion: ENTITY_VERSION_V5,
 		});
 
 	const currentAggregation = query.aggregations?.[0] as MetricAggregation;

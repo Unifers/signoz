@@ -51,6 +51,8 @@ export default function TooltipPlugin({
 	canPinTooltip = false,
 	pinKey = DEFAULT_PIN_TOOLTIP_KEY,
 	onClick,
+	shouldPinOnClick,
+	portalRoot: portalRootProp,
 }: TooltipPluginProps): JSX.Element | null {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const rafId = useRef<number | null>(null);
@@ -58,8 +60,12 @@ export default function TooltipPlugin({
 	const layoutRef = useRef<TooltipLayoutInfo>();
 	const renderRef = useRef(render);
 	renderRef.current = render;
+	const shouldPinOnClickRef = useRef(shouldPinOnClick);
+	shouldPinOnClickRef.current = shouldPinOnClick;
 	const [portalRoot, setPortalRoot] = useState<HTMLElement>(
-		(document.fullscreenElement as HTMLElement) ?? document.body,
+		portalRootProp ??
+			(document.fullscreenElement as HTMLElement) ??
+			document.body,
 	);
 
 	// React-managed snapshot of what should be rendered. The controller
@@ -375,6 +381,15 @@ export default function TooltipPlugin({
 				controller.focusedSeriesIndex != null
 			) {
 				const clickData = buildClickData(event, plot);
+				if (canPinTooltip && shouldPinOnClickRef.current?.(clickData)) {
+					controller.clickData = clickData;
+					controller.pinned = true;
+					logEvent(Events.TOOLTIP_PINNED, {
+						id: config.getId(),
+					});
+					scheduleRender(true);
+					return;
+				}
 				onClick?.(clickData);
 			}
 		};
@@ -385,7 +400,7 @@ export default function TooltipPlugin({
 		const handleInit = (u: uPlot): void => {
 			controller.plot = u;
 			updateState({ hasPlot: true });
-			if (onClick) {
+			if (onClick || shouldPinOnClick) {
 				overClickHandler = handleOverClick;
 				u.over.addEventListener('click', overClickHandler);
 			}
@@ -464,8 +479,12 @@ export default function TooltipPlugin({
 	}, [config]);
 
 	const resolvePortalRoot = useCallback((): void => {
-		setPortalRoot((document.fullscreenElement as HTMLElement) ?? document.body);
-	}, []);
+		setPortalRoot(
+			portalRootProp ??
+				(document.fullscreenElement as HTMLElement) ??
+				document.body,
+		);
+	}, [portalRootProp]);
 
 	useLayoutEffect((): (() => void) => {
 		resolvePortalRoot();

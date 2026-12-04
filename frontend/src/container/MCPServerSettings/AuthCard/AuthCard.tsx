@@ -24,7 +24,7 @@ function AuthCard({
 	return (
 		<section className="mcp-auth-card">
 			<h3 className="mcp-auth-card__title">
-				<Badge color="secondary" variant="default">
+				<Badge color="secondary" variant="solid">
 					2
 				</Badge>
 				Authenticate from your client
@@ -37,14 +37,15 @@ function AuthCard({
 			<div className="mcp-auth-card__field">
 				<span className="mcp-auth-card__field-label">SigNoz Instance URL</span>
 				{isLoadingInstanceUrl ? (
-					<Skeleton.Input active size="small" />
+					<div data-testid="mcp-instance-url-skeleton">
+						<Skeleton.Input active size="small" />
+					</div>
 				) : (
 					<div className="mcp-auth-card__endpoint-value">
 						<span data-testid="mcp-instance-url">{instanceUrl}</span>
 						<CopyIconButton
 							ariaLabel="Copy SigNoz instance URL"
 							onCopy={onCopyInstanceUrl}
-							disabled={isLoadingInstanceUrl}
 						/>
 					</div>
 				)}
@@ -55,6 +56,7 @@ function AuthCard({
 				{isAdmin ? (
 					<div className="mcp-auth-card__cta-row">
 						<Button
+							size="md"
 							variant="solid"
 							color="primary"
 							prefix={<KeyRound size={14} />}

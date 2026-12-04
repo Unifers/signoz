@@ -1,5 +1,4 @@
-import { AxiosError } from 'axios';
-import { Tags } from 'types/reducer/trace';
+import { Tags } from 'hooks/useResourceAttribute/types';
 
 export interface Props {
 	start: number;
@@ -21,9 +20,3 @@ export interface ServicesList {
 }
 
 export type PayloadProps = ServicesList[];
-
-export interface QueryServiceProps {
-	data: PayloadProps | undefined;
-	error: AxiosError | null;
-	isLoading: boolean;
-}

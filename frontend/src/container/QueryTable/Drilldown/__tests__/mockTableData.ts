@@ -45,7 +45,7 @@ export const MOCK_AGGREGATE_DATA = {
 };
 
 export const MOCK_QUERY_WITH_FILTER =
-	"service.name in $service.name AND trace_id EXISTS AND deployment.environment = '$env' service.name = 'adservice' AND trace_id = 'df2cfb0e57bb8736207689851478cd50'";
+	"service.name in $service.name AND trace_id EXISTS AND deployment.environment = '$env' AND service.name = 'adservice' AND trace_id = 'df2cfb0e57bb8736207689851478cd50'";
 
 export const MOCK_FILTER_DATA = {
 	record: {
@@ -237,52 +237,6 @@ export const MOCK_KEY_SUGGESTIONS_RESPONSE = {
 					signal: 'logs',
 					fieldContext: 'attribute',
 					fieldDataType: 'number',
-				},
-			],
-		},
-	},
-};
-
-export const MOCK_KEY_SUGGESTIONS_SEARCH_RESPONSE = {
-	status: 'success',
-	data: {
-		complete: true,
-		keys: {
-			resource: [
-				{
-					name: 'service.name',
-					label: 'Service Name',
-					type: 'resource',
-					signal: 'logs',
-					fieldContext: 'resource',
-					fieldDataType: 'string',
-				},
-				{
-					name: 'deployment.environment',
-					label: 'Environment',
-					type: 'resource',
-					signal: 'logs',
-					fieldContext: 'attribute',
-					fieldDataType: 'string',
-				},
-			],
-		},
-	},
-};
-
-export const MOCK_KEY_SUGGESTIONS_SINGLE_RESPONSE = {
-	status: 'success',
-	data: {
-		complete: true,
-		keys: {
-			resource: [
-				{
-					name: 'deployment.environment',
-					label: 'Environment',
-					type: 'resource',
-					signal: 'logs',
-					fieldContext: 'resource',
-					fieldDataType: 'string',
 				},
 			],
 		},

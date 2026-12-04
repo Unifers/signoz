@@ -25,20 +25,6 @@
 	flex-shrink: 0;
 }
 
-// Event-dot tooltip. Visually matches SpanHoverCard's popover; styles are
-// inlined rather than `compose`d from another module because postcss-modules
-// loads cross-module composes through the plain CSS parser, which chokes on
-// SCSS `//` comments in the target file.
-.popover {
-	--tooltip-z-index: 1000;
-	background-color: var(--l1-background);
-	padding: 8px 12px;
-	border-radius: 4px;
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-	border: 1px solid var(--l2-border);
-	color: var(--l1-foreground);
-}
-
 .root {
 	overflow-y: hidden;
 	overflow-x: hidden;
@@ -192,22 +178,6 @@
 	}
 }
 
-.sidebarResizeHandle {
-	width: 4px;
-	flex-shrink: 0;
-	cursor: col-resize;
-	user-select: none;
-	touch-action: none;
-	background: transparent;
-	transition: background 0.15s ease;
-	z-index: 1;
-
-	&:hover,
-	&:active {
-		background: rgba(35, 196, 248, 0.2);
-	}
-}
-
 .statusCol {
 	width: 50px;
 	flex-shrink: 0;
@@ -217,13 +187,9 @@
 .statusCell {
 	display: flex;
 	align-items: center;
-	justify-content: center;
+	justify-content: flex-start;
 	cursor: pointer;
-
-	--badge-border-radius: 2px;
-	--badge-padding: 3px 6px;
-	--badge-line-height: 12px;
-	--badge-border-width: 0px;
+	padding-left: var(--spacing-2);
 
 	&.hoveredSpan {
 		// Middle segment of the row band — square so it butts up against the
@@ -385,13 +351,6 @@
 	display: inline-flex;
 	align-items: center;
 	flex-shrink: 0;
-
-	:global(.badge) {
-		font-size: 10px;
-		line-height: 14px;
-		padding: 0 4px;
-		height: 14px;
-	}
 }
 
 .treeIcon {
@@ -408,11 +367,13 @@
 	}
 }
 
+.aiSpanIcon {
+	flex-shrink: 0;
+	margin: 0 var(--spacing-2);
+}
+
 .treeLabel {
 	color: var(--l1-foreground);
-	font-family: 'Inter';
-	font-size: 13px;
-	font-weight: 400;
 	line-height: 28px;
 	letter-spacing: 0.01em;
 	overflow: hidden;
@@ -425,7 +386,6 @@
 .treeServiceName {
 	margin-left: 18px;
 	color: var(--l3-foreground);
-	font-weight: 400;
 }
 
 .rowActions {
@@ -443,24 +403,6 @@
 	z-index: 2;
 	opacity: 0;
 	pointer-events: none;
-}
-
-.actionBtn {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 22px;
-	height: 22px;
-	border-radius: 2px;
-	cursor: pointer;
-	color: var(--l1-foreground);
-	background: transparent;
-	border: none;
-	padding: 0;
-
-	&:hover {
-		background: var(--l3-background);
-	}
 }
 
 // Also reveal the actions when the parent tree row is hovered.
@@ -587,11 +529,4 @@
 	.treeLabel {
 		opacity: 0.5;
 	}
-}
-
-// Tooltips for the row's hover-revealed action buttons (Copy / Add to Funnel).
-// Bumped above FloatingPanel (z-index 999) so they stay visible when the
-// SpanDetailsPanel is docked as a floating panel.
-.actionTooltip {
-	--tooltip-z-index: 1000;
 }

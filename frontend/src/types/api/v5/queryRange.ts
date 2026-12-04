@@ -1,5 +1,9 @@
 // ===================== Base Types =====================
 
+import {
+	MetrictypesComparisonSpaceAggregationParamDTO,
+	Querybuildertypesv5BucketOptionsDTO,
+} from 'api/generated/services/sigNoz.schemas';
 import { ReduceOperators } from 'types/common/queryBuilder';
 
 import { Warning } from '..';
@@ -16,6 +20,7 @@ export type RequestType =
 
 export type QueryType =
 	| 'builder_query'
+	| 'builder_ai_query'
 	| 'builder_trace_operator'
 	| 'builder_formula'
 	| 'builder_sub_query'
@@ -23,19 +28,16 @@ export type QueryType =
 	| 'clickhouse_sql'
 	| 'promql';
 
+export type BuilderQueryType = Extract<
+	QueryType,
+	'builder_query' | 'builder_ai_query'
+>;
+
 export type OrderDirection = 'asc' | 'desc';
 
 export type JoinType = 'inner' | 'left' | 'right' | 'full' | 'cross';
 
 export type SignalType = 'traces' | 'logs' | 'metrics';
-
-export type DataType = 'string' | 'number' | 'boolean' | 'array';
-
-export type FieldType =
-	| 'resource'
-	| 'attribute'
-	| 'instrumentation_library'
-	| 'span';
 
 export type FieldContext =
 	| 'metric'
@@ -46,6 +48,7 @@ export type FieldContext =
 	| 'scope'
 	| 'attribute'
 	| 'event'
+	| 'body'
 	| '';
 
 export type FieldDataType =
@@ -81,14 +84,6 @@ export type FunctionName =
 	| 'anomaly';
 
 export type Temporality = 'cumulative' | 'delta' | '';
-
-export type MetricType =
-	| 'gauge'
-	| 'sum'
-	| 'histogram'
-	| 'summary'
-	| 'exponential_histogram'
-	| '';
 
 export type TimeAggregation =
 	| 'latest'
@@ -193,6 +188,7 @@ export interface MetricAggregation {
 	timeAggregation: TimeAggregation;
 	spaceAggregation: SpaceAggregation;
 	reduceTo?: ReduceOperators;
+	comparisonSpaceAggregationParam?: MetrictypesComparisonSpaceAggregationParamDTO;
 }
 
 export interface SecondaryAggregation {
@@ -224,6 +220,8 @@ export interface BaseBuilderQuery {
 	functions?: QueryFunction[];
 	legend?: string;
 	expression?: string; // for trace operator
+	/** Heatmap only. */
+	bucketOptions?: Querybuildertypesv5BucketOptionsDTO;
 }
 
 export interface TraceBuilderQuery extends BaseBuilderQuery {
@@ -233,6 +231,12 @@ export interface TraceBuilderQuery extends BaseBuilderQuery {
 
 export interface LogBuilderQuery extends BaseBuilderQuery {
 	signal: 'logs';
+	aggregations?: LogAggregation[];
+}
+
+export interface AuditBuilderQuery extends BaseBuilderQuery {
+	signal: 'logs';
+	source: 'audit';
 	aggregations?: LogAggregation[];
 }
 
@@ -250,6 +254,7 @@ export interface MeterBuilderQuery extends BaseBuilderQuery {
 export type BuilderQuery =
 	| TraceBuilderQuery
 	| LogBuilderQuery
+	| AuditBuilderQuery
 	| MetricBuilderQuery
 	| MeterBuilderQuery;
 
@@ -261,6 +266,8 @@ export interface QueryBuilderFormula {
 	limit?: number;
 	having?: Having;
 	legend?: string;
+	/** Heatmap only. */
+	bucketOptions?: Querybuildertypesv5BucketOptionsDTO;
 }
 
 export interface QueryBuilderJoin {

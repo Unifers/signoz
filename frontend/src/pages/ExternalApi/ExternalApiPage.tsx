@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from 'react-query';
 // oxlint-disable-next-line no-restricted-imports
 import { useSelector } from 'react-redux';
+import { parseAsString, useQueryStates } from 'nuqs';
 import {
 	Button,
 	Form,
@@ -20,9 +21,10 @@ import emptyStateUrl from 'assets/Icons/emptyState.svg';
 import cx from 'classnames';
 import QuerySearch from 'components/QueryBuilderV2/QueryV2/QuerySearch/QuerySearch';
 import QueryCancelledPlaceholder from 'components/QueryCancelledPlaceholder';
-import QuickFilters from 'components/QuickFilters/QuickFilters';
+import QuickFiltersLayout from 'components/QuickFilters/QuickFiltersLayout/QuickFiltersLayout';
+import { useSignalFieldApis } from 'components/QuickFilters/hooks/useSignalFieldApis';
 import HeaderRightSection from 'components/HeaderRightSection/HeaderRightSection';
-import { QuickFiltersSource, SignalType } from 'components/QuickFilters/types';
+import { QuickFiltersSource } from 'components/QuickFilters/types';
 import { initialQueriesMap } from 'constants/queryBuilder';
 import { REACT_QUERY_KEY } from 'constants/reactQueryKeys';
 import RightToolbarActions from 'container/QueryBuilder/components/ToolbarActions/RightToolbarActions';
@@ -40,6 +42,10 @@ import { DataSource } from 'types/common/queryBuilder';
 import { GlobalReducer } from 'types/reducer/globalTime';
 import { ApiMonitoringHardcodedAttributeKeys } from '../../container/ApiMonitoring/constants';
 
+import {
+	ALL_ENDPOINTS_EXPRESSION_KEY,
+	ENDPOINT_STATS_EXPRESSION_KEY,
+} from 'container/ApiMonitoring/filterParamKeys';
 import DomainDetails from 'container/ApiMonitoring/Explorer/Domains/DomainDetails/DomainDetails';
 import {
 	DEFAULT_PARAMS,
@@ -128,6 +134,11 @@ const formatEndpointLabel = (endpoint: string): string => {
 function ExternalApiPage(): JSX.Element {
 	const [params, setParams] = useApiMonitoringParams();
 	const { selectedDomain } = params;
+	const [, setDrawerFilters] = useQueryStates({
+		[ALL_ENDPOINTS_EXPRESSION_KEY]: parseAsString,
+		[ENDPOINT_STATS_EXPRESSION_KEY]: parseAsString,
+	});
+	const quickFilterFieldApis = useSignalFieldApis();
 
 	const { maxTime, minTime } = useSelector<AppState, GlobalReducer>(
 		(state) => state.globalTime,
@@ -143,7 +154,6 @@ function ExternalApiPage(): JSX.Element {
 	const { handleChangeQueryData } = useQueryOperations({
 		index: 0,
 		query,
-		entityVersion: '',
 	});
 
 	const compositeData = useGetCompositeQueryParam();
@@ -447,20 +457,20 @@ function ExternalApiPage(): JSX.Element {
 				render: (status: 'success' | 'warning' | 'error'): JSX.Element => {
 					if (status === 'error') {
 						return (
-							<Badge color="error" variant="outline">
+							<Badge color="danger" variant="outlined">
 								Error
 							</Badge>
 						);
 					}
 					if (status === 'warning') {
 						return (
-							<Badge color="warning" variant="outline">
+							<Badge color="warning" variant="outlined">
 								Warning
 							</Badge>
 						);
 					}
 					return (
-						<Badge color="success" variant="outline">
+						<Badge color="success" variant="outlined">
 							Success
 						</Badge>
 					);
@@ -661,26 +671,17 @@ function ExternalApiPage(): JSX.Element {
 	);
 
 	return (
-		<div
-			className={cx('api-monitoring-page', 'external-api-board-page', {
-				'filter-visible': showQuickFilters,
-			})}
+		<QuickFiltersLayout
+			className={cx('api-monitoring-explorer', 'external-api-board-page')}
+			showFilters={showQuickFilters}
+			onToggleFilters={(): void => setShowQuickFilters((visible) => !visible)}
+			quickFilterProps={{
+				className: 'qf-api-monitoring',
+				quickFilterSource: QuickFiltersSource.API_MONITORING,
+				showQueryName: false,
+				useFieldApis: quickFilterFieldApis,
+			}}
 		>
-			{showQuickFilters && (
-				<section className="api-quick-filter-left-section">
-					<QuickFilters
-						className="qf-api-monitoring"
-						source={QuickFiltersSource.API_MONITORING}
-						signal={SignalType.API_MONITORING}
-						showFilterCollapse={true}
-						showQueryName={false}
-						handleFilterVisibilityChange={(): void => {
-							setShowQuickFilters(false);
-						}}
-					/>
-				</section>
-			)}
-
 			<section className={cx('api-module-right-section')}>
 				<div
 					className="external-api-header-bar"
@@ -793,7 +794,10 @@ function ExternalApiPage(): JSX.Element {
 											selectedDomain: domainName,
 											selectedView: 'endpoint_stats',
 											selectedEndPointName: cleanEndPoint,
-											endPointDetailsLocalFilters: undefined,
+										});
+										void setDrawerFilters({
+											[ALL_ENDPOINTS_EXPRESSION_KEY]: filterExpression || null,
+											[ENDPOINT_STATS_EXPRESSION_KEY]: filterExpression || null,
 										});
 										logEvent('API Monitoring: Domain name row clicked', {});
 									}
@@ -818,8 +822,12 @@ function ExternalApiPage(): JSX.Element {
 					domainListLength={1}
 					handleClose={(): void => {
 						setParams(DEFAULT_PARAMS);
+						void setDrawerFilters({
+							[ALL_ENDPOINTS_EXPRESSION_KEY]: null,
+							[ENDPOINT_STATS_EXPRESSION_KEY]: null,
+						});
 					}}
-					domainListFilters={query?.filters}
+					domainListFilterExpression={filterExpression}
 				/>
 			)}
 
@@ -985,7 +993,7 @@ function ExternalApiPage(): JSX.Element {
 					</div>
 				</Form>
 			</Modal>
-		</div>
+		</QuickFiltersLayout>
 	);
 }
 

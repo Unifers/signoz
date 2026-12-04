@@ -1,11 +1,10 @@
 import { useMemo } from 'react';
-import { useHistory, useParams } from 'react-router-dom';
-import { Button } from '@signozhq/ui/button';
-import { Tabs, TabsProps } from 'antd';
-import { Skeleton } from 'antd';
-import { CircleAlert } from '@signozhq/icons';
+import { Skeleton, Tabs, TabsProps } from 'antd';
+import { buildRoutePath } from 'lib/router/buildRoutePath';
+import { useAppParams } from 'lib/router/useAppParams';
 import { useAppContext } from 'providers/App/App';
 import { QueryParams } from 'constants/query';
+import ROUTES from 'constants/routes';
 import DBCall from 'container/MetricsApplication/Tabs/DBCall';
 import External from 'container/MetricsApplication/Tabs/External';
 import Overview from 'container/MetricsApplication/Tabs/Overview';
@@ -16,46 +15,14 @@ import { useServicesList } from 'hooks/useServicesList';
 import useUrlQuery from 'hooks/useUrlQuery';
 
 import ApDexApplication from './ApDex/ApDexApplication';
+import ServiceAccessDenied from './ServiceAccessDenied';
 import { MetricsApplicationTab, TAB_KEY_VS_LABEL } from './types';
 import useMetricsApplicationTabKey from './useMetricsApplicationTabKey';
 
-import styles from './MetricsApplication.module.scss';
 import './MetricsApplication.styles.scss';
 
-function ServiceAccessDenied({
-	serviceName,
-}: {
-	serviceName: string;
-}): JSX.Element {
-	const history = useHistory();
-	return (
-		<div className={styles.forbidden} data-testid="service-access-denied-banner">
-			<CircleAlert size={32} className={styles.icon} />
-			<h2 className={styles.title}>
-				{`You don't have access to "${serviceName}"`}
-			</h2>
-			<p className={styles.body}>
-				This service is outside your assigned projects. Contact your admin to
-				request access.
-			</p>
-			<div className={styles.actions}>
-				<Button
-					variant="solid"
-					color="primary"
-					onClick={(): void => history.push('/services')}
-					data-testid="service-access-denied-back-button"
-				>
-					Back to services
-				</Button>
-			</div>
-		</div>
-	);
-}
-
 function MetricsApplication(): JSX.Element {
-	const { servicename: encodedServiceName } = useParams<{
-		servicename: string;
-	}>();
+	const { servicename } = useAppParams<'servicename'>();
 
 	const urlQuery = useUrlQuery();
 	const { safeNavigate } = useSafeNavigate();
@@ -63,13 +30,7 @@ function MetricsApplication(): JSX.Element {
 	const { data: allowedServices, isLoading: isAllowedLoading } =
 		useServicesList();
 
-	const decodedServiceName = useMemo(() => {
-		try {
-			return decodeURIComponent(encodedServiceName);
-		} catch {
-			return encodedServiceName;
-		}
-	}, [encodedServiceName]);
+	const decodedServiceName = servicename ?? '';
 
 	// Phase 2 page-entry access check: a restricted user may not directly
 	// navigate to /services/:servicename for a service they don't own.
@@ -157,7 +118,9 @@ function MetricsApplication(): JSX.Element {
 
 	const onTabChange = (tab: string): void => {
 		urlQuery.set(QueryParams.tab, tab);
-		safeNavigate(`/services/${encodedServiceName}?${urlQuery.toString()}`);
+		safeNavigate(
+			`${buildRoutePath(ROUTES.SERVICE_METRICS, { servicename })}?${urlQuery.toString()}`,
+		);
 	};
 
 	if (isAllowedLoading) {

@@ -1,3 +1,4 @@
+import type { PANEL_TYPES } from 'constants/queryBuilder';
 import {
 	IBuilderQuery,
 	OrderByPayload,
@@ -6,15 +7,8 @@ import {
 export type OrderByFilterProps = {
 	query: IBuilderQuery;
 	onChange: (values: OrderByPayload[]) => void;
-	isListViewPanel?: boolean;
-	entityVersion?: string;
-	isNewQueryV2?: boolean;
-};
-
-export type OrderByFilterValue = {
-	disabled?: boolean;
-	key: string;
-	label: string;
-	title?: string;
-	value: string;
+	isRawQuery?: boolean;
+	placeholder?: string;
+	/** A logs or traces heatmap or distribution aggregates a field, which Order by then offers. */
+	panelType?: PANEL_TYPES;
 };

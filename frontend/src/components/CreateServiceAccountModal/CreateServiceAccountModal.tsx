@@ -3,10 +3,11 @@ import { useQueryClient } from 'react-query';
 import { X } from '@signozhq/icons';
 import { Button } from '@signozhq/ui/button';
 import AuthZButton from 'lib/authz/components/AuthZButton/AuthZButton';
+import { AuthZGuardContent } from 'lib/authz/components/AuthZGuard/AuthZGuardContent';
 import { SACreatePermission } from 'lib/authz/hooks/useAuthZ/permissions/service-account.permissions';
-import { DialogFooter, DialogWrapper } from '@signozhq/ui/dialog';
+import { Dialog } from '@signozhq/ui/dialog';
 import { Input } from '@signozhq/ui/input';
-import { toast } from '@signozhq/ui/sonner';
+import { toast } from '@signozhq/ui/toast';
 import { convertToApiError } from 'api/ErrorResponseHandlerForGeneratedAPIs';
 import {
 	invalidateListServiceAccounts,
@@ -20,6 +21,7 @@ import { useErrorModal } from 'providers/ErrorModalProvider';
 import APIError from 'types/api/error';
 
 import './CreateServiceAccountModal.styles.scss';
+import { Skeleton } from 'antd';
 
 interface FormValues {
 	name: string;
@@ -33,7 +35,7 @@ function CreateServiceAccountModal(): JSX.Element {
 	);
 	const [, setSelectedAccountId] = useQueryState(SA_QUERY_PARAMS.ACCOUNT);
 
-	const { showErrorModal, isErrorModalVisible } = useErrorModal();
+	const { showErrorModal } = useErrorModal();
 
 	const {
 		control,
@@ -80,21 +82,46 @@ function CreateServiceAccountModal(): JSX.Element {
 	}
 
 	return (
-		<DialogWrapper
+		<Dialog
 			title="New Service Account"
 			open={isOpen}
-			onOpenChange={(open): void => {
-				if (!open) {
-					handleClose();
-				}
-			}}
-			showCloseButton
-			width="narrow"
-			className="create-sa-modal"
-			disableOutsideClick={isErrorModalVisible}
+			onClose={handleClose}
+			width="base"
 			testId="create-service-account-modal"
+			footerSuffix={
+				<>
+					<Button
+						size="md"
+						type="button"
+						variant="solid"
+						color="secondary"
+						onClick={handleClose}
+						testId="create-sa-cancel-btn"
+						prefix={<X size={12} />}
+					>
+						Cancel
+					</Button>
+
+					<AuthZButton
+						size="md"
+						checks={[SACreatePermission]}
+						type="submit"
+						form="create-sa-form"
+						variant="solid"
+						color="primary"
+						loading={isSubmitting}
+						disabled={!isValid}
+						testId="create-sa-submit-btn"
+					>
+						Create Service Account
+					</AuthZButton>
+				</>
+			}
 		>
-			<div className="create-sa-modal__content">
+			<AuthZGuardContent
+				checks={[SACreatePermission]}
+				fallbackOnLoading={<Skeleton active paragraph={{ rows: 1 }} />}
+			>
 				<form
 					id="create-sa-form"
 					className="create-sa-form"
@@ -110,10 +137,10 @@ function CreateServiceAccountModal(): JSX.Element {
 								<Input
 									id="sa-name"
 									placeholder="Enter a name"
-									className="create-sa-form__input"
 									value={field.value}
 									onChange={field.onChange}
 									onBlur={field.onBlur}
+									testId="create-sa-name-input"
 								/>
 							)}
 						/>
@@ -122,32 +149,8 @@ function CreateServiceAccountModal(): JSX.Element {
 						)}
 					</div>
 				</form>
-			</div>
-
-			<DialogFooter className="create-sa-modal__footer">
-				<Button
-					type="button"
-					variant="solid"
-					color="secondary"
-					onClick={handleClose}
-				>
-					<X size={12} />
-					Cancel
-				</Button>
-
-				<AuthZButton
-					checks={[SACreatePermission]}
-					type="submit"
-					form="create-sa-form"
-					variant="solid"
-					color="primary"
-					loading={isSubmitting}
-					disabled={!isValid}
-				>
-					Create Service Account
-				</AuthZButton>
-			</DialogFooter>
-		</DialogWrapper>
+			</AuthZGuardContent>
+		</Dialog>
 	);
 }
 

@@ -1,8 +1,7 @@
 /**
  * UI types for the AI Assistant.
  *
- * Wherever the OpenAPI-generated DTOs in
- * `src/api/ai-assistant/sigNozAIAssistantAPI.schemas.ts`
+ * Wherever the OpenAPI-generated DTOs in `@signozhq/noz-client`
  * already capture the right shape, this module re-exports them.
  *
  * A type is defined locally only when the UI needs a different shape than
@@ -15,10 +14,12 @@
 import type {
 	ApprovalEventDTO,
 	ClarificationEventDTO,
+	ErrorCodeDTO,
 	FeedbackRatingDTO,
 	MessageActionDTO,
-	MessageActionKindDTO,
-} from 'api/ai-assistant/sigNozAIAssistantAPI.schemas';
+	RetryActionDTO,
+} from '@signozhq/noz-client';
+import type { MessageContext } from 'api/ai-assistant/chat';
 
 /** Client-only file attachment — no API equivalent (uploads happen via data URLs). */
 export interface MessageAttachment {
@@ -30,9 +31,6 @@ export interface MessageAttachment {
 
 /** Narrowed from DTO `MessageSummaryDTO.role: string`. The UI only cares about user/assistant. */
 export type MessageRole = 'user' | 'assistant';
-
-/** String-literal view of `MessageActionKindDTO` for ergonomic comparisons in switch statements. */
-export type ActionKind = `${MessageActionKindDTO}`;
 
 /** String-literal view of `FeedbackRatingDTO` so call-sites can pass `'positive'`/`'negative'` directly. */
 export type FeedbackRating = `${FeedbackRatingDTO}`;
@@ -80,6 +78,8 @@ export interface Message {
 	role: MessageRole;
 	content: string;
 	attachments?: MessageAttachment[];
+	/** What a user message was sent with: its @-picked resources and the page it came from. */
+	contexts?: MessageContext[];
 	/** Ordered content blocks for structured rendering of assistant replies. */
 	blocks?: MessageBlock[];
 	/** Suggested follow-up actions returned by the assistant (final message only). */
@@ -91,6 +91,18 @@ export interface Message {
 	 * bar (copy/vote/regenerate) is hidden — retrying would just 429 again.
 	 */
 	isRateLimitError?: boolean;
+	/**
+	 * Marks an assistant message that represents a failed turn. Drives the
+	 * error styling and replaces the feedback bar with a retry affordance.
+	 */
+	isError?: boolean;
+	/** Known backend error code for the failure, when recognised. */
+	errorCode?: ErrorCodeDTO;
+	/**
+	 * Retry semantics for a failed turn — `manual` renders an inline Retry
+	 * button on the error bubble; `none`/`auto` render no button.
+	 */
+	retryAction?: RetryActionDTO;
 	createdAt: number;
 }
 
@@ -169,4 +181,6 @@ export interface ConversationStreamState {
 	streamingActions: MessageActionDTO[] | null;
 	pendingApproval: ApprovalEventDTO | null;
 	pendingClarification: ClarificationEventDTO | null;
+	/** When the reply began; null when nothing is streaming. */
+	startedAt: number | null;
 }

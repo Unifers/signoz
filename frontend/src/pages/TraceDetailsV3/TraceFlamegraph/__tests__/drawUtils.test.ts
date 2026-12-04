@@ -1,10 +1,14 @@
 import { DASHED_BORDER_LINE_DASH, MIN_WIDTH_FOR_NAME } from '../constants';
 import type { FlamegraphRowMetrics } from '../utils';
-import { getFlamegraphRowMetrics } from '../utils';
-import { drawEventDot, drawSpanBar, getEventDotColor } from '../utils';
+import {
+	getFlamegraphRowMetrics,
+	drawEventDot,
+	drawSpanBar,
+	getEventDotColor,
+} from '../utils';
 import { MOCK_SPAN } from './testUtils';
 
-jest.mock('container/TraceDetail/utils', () => ({
+jest.mock('utils/traceUtils', () => ({
 	convertTimeToRelevantUnit: (): { time: number; timeUnitName: string } => ({
 		time: 50,
 		timeUnitName: 'ms',

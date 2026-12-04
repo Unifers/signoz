@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { HTMLAttributes, useCallback, useMemo, useState } from 'react';
 import { Plus, Trash2, X } from '@signozhq/icons';
 import { Button } from '@signozhq/ui/button';
-import { toast } from '@signozhq/ui/sonner';
+import { toast } from '@signozhq/ui/toast';
 import { Modal, Table, TableColumnsType as ColumnsType } from 'antd';
 import { ErrorResponseHandlerForGeneratedAPIs } from 'api/ErrorResponseHandlerForGeneratedAPIs';
 import {
@@ -24,9 +24,16 @@ import SSOEnforcementToggle from './SSOEnforcementToggle';
 
 import './AuthDomain.styles.scss';
 import '../../IngestionSettings/IngestionSettings.styles.scss';
+import { useAuthZ } from '@/lib/authz/hooks/useAuthZ/useAuthZ';
+import {
+	AuthDomainListPermission,
+	buildAuthDomainDeletePermission,
+} from '@/lib/authz/hooks/useAuthZ/permissions/auth-domain.permissions';
+import { AuthZGuardContent } from '@/lib/authz/components/AuthZGuard/AuthZGuardContent';
+import AuthZButton from '@/lib/authz/components/AuthZButton/AuthZButton';
 
 export const SSOType = new Map<string, string>([
-	['google_auth', 'Google Auth'],
+	['google', 'Google Auth'],
 	['saml', 'SAML'],
 	['email_password', 'Email Password'],
 	['oidc', 'OIDC'],
@@ -41,13 +48,18 @@ function AuthDomain(): JSX.Element {
 
 	const { showErrorModal } = useErrorModal();
 
+	const { permissions: authzPermissions } = useAuthZ([AuthDomainListPermission]);
+
+	const canListAuthDomains =
+		authzPermissions?.[AuthDomainListPermission]?.isGranted ?? false;
+
 	const {
 		data: authDomainListResponse,
 		isLoading: isLoadingAuthDomainListResponse,
 		isFetching: isFetchingAuthDomainListResponse,
 		error: errorFetchingAuthDomainListResponse,
 		refetch: refetchAuthDomainListResponse,
-	} = useListAuthDomains();
+	} = useListAuthDomains({ query: { enabled: canListAuthDomains } });
 
 	const { mutate: deleteAuthDomain, isLoading } =
 		useDeleteAuthDomain<AxiosError<RenderErrorResponseDTO>>();
@@ -121,8 +133,8 @@ function AuthDomain(): JSX.Element {
 			},
 			{
 				title: 'Enforce SSO',
-				dataIndex: ['config', 'ssoEnabled'],
-				key: 'ssoEnabled',
+				dataIndex: 'enabled',
+				key: 'enabled',
 				width: 80,
 				render: (
 					value: boolean,
@@ -154,16 +166,20 @@ function AuthDomain(): JSX.Element {
 				render: (_, record: AuthtypesGettableAuthDomainDTO): JSX.Element => (
 					<section className="auth-domain-list-column-action">
 						<Button
-							className="auth-domain-list-action-link"
+							size="md"
+							color="primary"
 							onClick={(): void => setRecord(record)}
 							variant="link"
+							testId="auth-domain-configure"
 						>
-							Configure {SSOType.get(record.config?.ssoType || '')}
+							Configure {SSOType.get(record.config?.kind || '')}
 						</Button>
 						<Button
-							className="auth-domain-list-action-link delete"
+							size="md"
+							color="danger"
 							onClick={(): void => showDeleteModal(record)}
 							variant="link"
+							testId="auth-domain-delete"
 						>
 							Delete
 						</Button>
@@ -177,7 +193,9 @@ function AuthDomain(): JSX.Element {
 	return (
 		<div className="auth-domain">
 			<section className="auth-domain-header">
-				<h3 className="auth-domain-title">Authenticated Domains</h3>
+				<h3 className="auth-domain-title" data-testid="auth-domain-title">
+					Authenticated Domains
+				</h3>
 				<Button
 					prefix={<Plus size="md" />}
 					onClick={(): void => {
@@ -186,23 +204,35 @@ function AuthDomain(): JSX.Element {
 					variant="solid"
 					size="sm"
 					color="primary"
+					testId="auth-domain-add"
 				>
 					Add Domain
 				</Button>
 			</section>
 			{formattedError && <ErrorContent error={formattedError} />}
-			{!errorFetchingAuthDomainListResponse && (
-				<Table
-					columns={columns}
-					dataSource={authDomainListResponse?.data}
-					onRow={undefined}
-					loading={
-						isLoadingAuthDomainListResponse || isFetchingAuthDomainListResponse
-					}
-					className="auth-domain-list"
-					rowKey="id"
-				/>
-			)}
+			<AuthZGuardContent checks={[AuthDomainListPermission]}>
+				{!errorFetchingAuthDomainListResponse ? (
+					<Table
+						columns={columns}
+						dataSource={authDomainListResponse?.data}
+						onRow={(
+							record: AuthtypesGettableAuthDomainDTO,
+						): HTMLAttributes<HTMLElement> =>
+							// data-* attributes are valid row props but absent from the antd typing
+							({
+								'data-testid': `auth-domain-row-${record.name}`,
+							}) as unknown as HTMLAttributes<HTMLElement>
+						}
+						loading={
+							isLoadingAuthDomainListResponse || isFetchingAuthDomainListResponse
+						}
+						className="auth-domain-list"
+						rowKey="id"
+					/>
+				) : (
+					<></>
+				)}
+			</AuthZGuardContent>
 			{(addDomain || record) && (
 				<CreateEdit
 					isCreate={!record}
@@ -210,13 +240,15 @@ function AuthDomain(): JSX.Element {
 					onClose={(): void => {
 						setAddDomain(false);
 						setRecord(undefined);
-						refetchAuthDomainListResponse();
+						if (canListAuthDomains) {
+							void refetchAuthDomainListResponse();
+						}
 					}}
 				/>
 			)}
 
 			<Modal
-				className="delete-ingestion-key-modal"
+				className="delete-ingestion-key-modal auth-domain-delete-modal"
 				title={<span className="title">Delete Domain</span>}
 				open={isDeleteModalOpen}
 				closable
@@ -224,22 +256,33 @@ function AuthDomain(): JSX.Element {
 				destroyOnClose
 				footer={[
 					<Button
+						size="md"
+						variant="solid"
+						color="secondary"
 						key="cancel"
 						onClick={hideDeleteModal}
-						className="cancel-btn"
 						prefix={<X size={16} />}
+						testId="auth-domain-delete-cancel"
 					>
 						Cancel
 					</Button>,
-					<Button
+					<AuthZButton
+						size="md"
+						variant="solid"
+						color="danger"
 						key="submit"
 						prefix={<Trash2 size={16} />}
 						onClick={handleDeleteDomain}
-						className="delete-btn"
 						loading={isLoading}
+						testId="auth-domain-delete-confirm"
+						checks={
+							isDeleteModalOpen && activeDomain?.id
+								? [buildAuthDomainDeletePermission(activeDomain.id)]
+								: []
+						}
 					>
 						Delete Domain
-					</Button>,
+					</AuthZButton>,
 				]}
 			>
 				<p className="delete-text">

@@ -1,0 +1,630 @@
+import {
+	ErrorCodeDTO,
+	MessageContextDTOSource,
+	MessageContextDTOType,
+	MessageRoleDTO,
+	RetryActionDTO,
+} from '@signozhq/noz-client';
+import type {
+	MessageContext,
+	SSEEvent,
+	ThreadDetailResponse,
+	ThreadSummary,
+} from 'api/ai-assistant/chat';
+
+import {
+	openNewAIAssistantChat,
+	useAIAssistantStore,
+} from '../useAIAssistantStore';
+import type { Message } from '../../types';
+
+// The store talks to the chat API only through these named exports. Mock the
+// whole module so we can drive the SSE stream + REST calls deterministically.
+jest.mock('api/ai-assistant/chat', () => ({
+	__esModule: true,
+	createThread: jest.fn(),
+	sendMessage: jest.fn(),
+	streamEvents: jest.fn(),
+	approveExecution: jest.fn(),
+	clarifyExecution: jest.fn(),
+	regenerateMessage: jest.fn(),
+	rejectExecution: jest.fn(),
+	cancelExecution: jest.fn(),
+	listThreads: jest.fn(),
+	getThreadDetail: jest.fn(),
+	updateThread: jest.fn(),
+	submitFeedback: jest.fn(),
+}));
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+const chat = jest.requireMock('api/ai-assistant/chat') as Record<
+	string,
+	jest.Mock
+>;
+
+// Builds a single-use async stream from a fixed list of SSE events.
+async function* eventStream(events: SSEEvent[]): AsyncGenerator<SSEEvent> {
+	for (const event of events) {
+		yield event;
+	}
+}
+
+function errorEvent(
+	executionId: string,
+	code: ErrorCodeDTO,
+	retryAction: RetryActionDTO,
+): SSEEvent {
+	return {
+		type: 'error',
+		executionId,
+		error: { code, message: 'backend message' },
+		retryAction,
+	};
+}
+
+function lastMessage(conversationId: string): Message {
+	const conv = useAIAssistantStore.getState().conversations[conversationId];
+	return conv.messages[conv.messages.length - 1];
+}
+
+describe('useAIAssistantStore — streaming error handling', () => {
+	beforeEach(() => {
+		jest.clearAllMocks();
+		useAIAssistantStore.setState((s) => {
+			s.conversations = {};
+			s.streams = {};
+			s.activeConversationId = null;
+		});
+	});
+
+	afterEach(() => {
+		jest.useRealTimers();
+	});
+
+	it('commits a manually-retryable error bubble with friendly copy and metadata', async () => {
+		chat.createThread.mockResolvedValue('thread-1');
+		chat.sendMessage.mockResolvedValue('exec-1');
+		chat.streamEvents.mockReturnValueOnce(
+			eventStream([
+				errorEvent('exec-1', ErrorCodeDTO.thread_busy, RetryActionDTO.manual),
+			]),
+		);
+
+		useAIAssistantStore.getState().startNewConversation();
+		await useAIAssistantStore.getState().sendMessage('hello');
+
+		const conv = useAIAssistantStore.getState().conversations['thread-1'];
+		expect(conv.messages).toHaveLength(2);
+		expect(conv.messages[0]).toMatchObject({ role: 'user', content: 'hello' });
+		expect(conv.messages[1]).toMatchObject({
+			role: 'assistant',
+			isError: true,
+			errorCode: ErrorCodeDTO.thread_busy,
+			retryAction: RetryActionDTO.manual,
+		});
+		// Code-specific FE copy, not the raw backend message.
+		expect(conv.messages[1].content).toContain(
+			'still finishing a previous response',
+		);
+	});
+
+	it('replays the send on retry without re-pushing the user message', async () => {
+		chat.createThread.mockResolvedValue('thread-1');
+		chat.sendMessage.mockResolvedValue('exec-1');
+		chat.streamEvents.mockReturnValueOnce(
+			eventStream([
+				errorEvent('exec-1', ErrorCodeDTO.thread_busy, RetryActionDTO.manual),
+			]),
+		);
+
+		useAIAssistantStore.getState().startNewConversation();
+		await useAIAssistantStore.getState().sendMessage('hello');
+
+		// The retry succeeds this time.
+		chat.streamEvents.mockReturnValueOnce(
+			eventStream([
+				{
+					type: 'message',
+					executionId: 'exec-1',
+					messageId: 'm1',
+					delta: 'Hi there',
+					done: true,
+				},
+			]),
+		);
+
+		await useAIAssistantStore.getState().retryAssistantMessage('thread-1');
+
+		const conv = useAIAssistantStore.getState().conversations['thread-1'];
+		// Error bubble replaced by the assistant reply; the user message stays.
+		expect(conv.messages).toHaveLength(2);
+		expect(conv.messages[0]).toMatchObject({ role: 'user', content: 'hello' });
+		expect(conv.messages[1]).toMatchObject({
+			role: 'assistant',
+			content: 'Hi there',
+		});
+		expect(conv.messages[1].isError).toBeUndefined();
+		// Thread already existed on retry; the user message was never re-sent as new.
+		expect(chat.createThread).toHaveBeenCalledTimes(1);
+		expect(chat.sendMessage).toHaveBeenCalledTimes(2);
+	});
+
+	it('silently retries auto-flagged errors, then downgrades to manual once spent', async () => {
+		jest.useFakeTimers();
+		chat.createThread.mockResolvedValue('thread-2');
+		chat.sendMessage.mockResolvedValue('exec');
+		// Always auto-retryable: 1 initial attempt + MAX_AUTO_RETRIES (2) = 3 sends.
+		chat.streamEvents.mockImplementation(() =>
+			eventStream([
+				errorEvent('exec', ErrorCodeDTO.internal_error, RetryActionDTO.auto),
+			]),
+		);
+
+		useAIAssistantStore.getState().startNewConversation();
+		const sending = useAIAssistantStore.getState().sendMessage('hi');
+		await jest.runAllTimersAsync();
+		await sending;
+
+		expect(chat.sendMessage).toHaveBeenCalledTimes(3);
+		expect(lastMessage('thread-2')).toMatchObject({
+			isError: true,
+			errorCode: ErrorCodeDTO.internal_error,
+			// Auto budget exhausted → presented as manual so a Retry button shows.
+			retryAction: RetryActionDTO.manual,
+		});
+	});
+
+	it('marks rate-limit errors and offers no retry', async () => {
+		chat.createThread.mockResolvedValue('thread-3');
+		chat.sendMessage.mockResolvedValue('exec');
+		chat.streamEvents.mockReturnValueOnce(
+			eventStream([
+				errorEvent('exec', ErrorCodeDTO.hourly_message_limit, RetryActionDTO.none),
+			]),
+		);
+
+		useAIAssistantStore.getState().startNewConversation();
+		await useAIAssistantStore.getState().sendMessage('hi');
+
+		expect(lastMessage('thread-3')).toMatchObject({
+			isError: true,
+			isRateLimitError: true,
+			retryAction: RetryActionDTO.none,
+		});
+
+		// No retry thunk registered for a non-retryable error — retry is a no-op.
+		const before =
+			useAIAssistantStore.getState().conversations['thread-3'].messages.length;
+		await useAIAssistantStore.getState().retryAssistantMessage('thread-3');
+		expect(
+			useAIAssistantStore.getState().conversations['thread-3'].messages,
+		).toHaveLength(before);
+	});
+
+	it('recovers silently when an auto-flagged error succeeds on retry', async () => {
+		jest.useFakeTimers();
+		chat.createThread.mockResolvedValue('thread-4');
+		chat.sendMessage.mockResolvedValue('exec');
+		chat.streamEvents
+			.mockReturnValueOnce(
+				eventStream([
+					errorEvent('exec', ErrorCodeDTO.internal_error, RetryActionDTO.auto),
+				]),
+			)
+			.mockReturnValueOnce(
+				eventStream([
+					{
+						type: 'message',
+						executionId: 'exec',
+						messageId: 'm1',
+						delta: 'Recovered',
+						done: true,
+					},
+				]),
+			);
+
+		useAIAssistantStore.getState().startNewConversation();
+		const sending = useAIAssistantStore.getState().sendMessage('hi');
+		await jest.runAllTimersAsync();
+		await sending;
+
+		// 1 initial attempt + 1 silent auto retry, then success — no error bubble.
+		expect(chat.sendMessage).toHaveBeenCalledTimes(2);
+		const conv = useAIAssistantStore.getState().conversations['thread-4'];
+		expect(conv.messages).toHaveLength(2);
+		expect(conv.messages[0]).toMatchObject({ role: 'user', content: 'hi' });
+		expect(conv.messages[1]).toMatchObject({
+			role: 'assistant',
+			content: 'Recovered',
+		});
+		expect(conv.messages.some((m) => m.isError)).toBe(false);
+	});
+
+	it('replays the originating action on retry for a non-send error (approve)', async () => {
+		chat.approveExecution.mockResolvedValue('exec-a');
+		chat.streamEvents.mockReturnValueOnce(
+			eventStream([
+				errorEvent('exec-a', ErrorCodeDTO.thread_busy, RetryActionDTO.manual),
+			]),
+		);
+
+		const convId = useAIAssistantStore.getState().startNewConversation();
+		await useAIAssistantStore.getState().approveAction(convId, 'approval-1');
+
+		expect(lastMessage(convId)).toMatchObject({
+			isError: true,
+			retryAction: RetryActionDTO.manual,
+		});
+		expect(chat.approveExecution).toHaveBeenCalledTimes(1);
+
+		// Retry replays the approval (not a send) and succeeds this time.
+		chat.streamEvents.mockReturnValueOnce(
+			eventStream([
+				{
+					type: 'message',
+					executionId: 'exec-a',
+					messageId: 'm1',
+					delta: 'Approved',
+					done: true,
+				},
+			]),
+		);
+		await useAIAssistantStore.getState().retryAssistantMessage(convId);
+
+		const conv = useAIAssistantStore.getState().conversations[convId];
+		expect(conv.messages).toHaveLength(1);
+		expect(conv.messages[0]).toMatchObject({
+			role: 'assistant',
+			content: 'Approved',
+		});
+		expect(conv.messages[0].isError).toBeUndefined();
+		expect(chat.approveExecution).toHaveBeenCalledTimes(2);
+		expect(chat.sendMessage).not.toHaveBeenCalled();
+	});
+});
+
+describe('useAIAssistantStore — resumed replies', () => {
+	beforeEach(() => {
+		jest.clearAllMocks();
+		useAIAssistantStore.setState((s) => {
+			s.conversations = {};
+			s.streams = {};
+			s.activeConversationId = null;
+		});
+	});
+
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
+	it.each([
+		[
+			'approveAction',
+			(id: string): Promise<void> =>
+				useAIAssistantStore.getState().approveAction(id, 'approval-1'),
+		],
+		[
+			'submitClarification',
+			(id: string): Promise<void> =>
+				useAIAssistantStore.getState().submitClarification(id, 'clar-1', {}),
+		],
+	])('%s stamps startedAt on a stream loaded without one', (_, resume) => {
+		chat.approveExecution.mockReturnValue(new Promise(() => {}));
+		chat.clarifyExecution.mockReturnValue(new Promise(() => {}));
+		useAIAssistantStore.setState((s) => {
+			s.streams['conv-1'] = {
+				isStreaming: false,
+				streamingContent: '',
+				streamingStatus: 'awaiting_approval',
+				streamingEvents: [],
+				streamingMessageId: null,
+				streamingActions: null,
+				pendingApproval: null,
+				pendingClarification: null,
+				startedAt: null,
+			};
+		});
+
+		jest.spyOn(Date, 'now').mockReturnValue(5000);
+
+		void resume('conv-1');
+
+		expect(useAIAssistantStore.getState().streams['conv-1'].startedAt).toBe(5000);
+	});
+});
+
+describe('useAIAssistantStore — message contexts', () => {
+	const pickedDashboard: MessageContext = {
+		source: 'mention',
+		type: 'dashboard',
+		resourceId: 'dash-1',
+		resourceName: 'Checkout latency',
+	};
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		useAIAssistantStore.setState((s) => {
+			s.conversations = {};
+			s.streams = {};
+			s.activeConversationId = null;
+		});
+	});
+
+	it('keeps the contexts a question was sent with', async () => {
+		chat.createThread.mockResolvedValue('thread-1');
+		chat.sendMessage.mockResolvedValue('exec-1');
+		chat.streamEvents.mockReturnValueOnce(eventStream([]));
+
+		useAIAssistantStore.getState().startNewConversation();
+		await useAIAssistantStore
+			.getState()
+			.sendMessage('Why is checkout slow?', undefined, [pickedDashboard]);
+
+		const conv = useAIAssistantStore.getState().conversations['thread-1'];
+		expect(conv.messages[0].contexts).toStrictEqual([pickedDashboard]);
+	});
+
+	it('reopens a chat with the contexts its questions were sent with', async () => {
+		const detail: ThreadDetailResponse = {
+			threadId: 'thread-1',
+			createdAt: '2026-11-17T00:00:00Z',
+			updatedAt: '2026-11-17T00:00:00Z',
+			messages: [
+				{
+					messageId: 'q-1',
+					role: MessageRoleDTO.user,
+					content: 'Why is checkout slow?',
+					contexts: [
+						{
+							source: MessageContextDTOSource.mention,
+							type: MessageContextDTOType.dashboard,
+							resourceId: 'dash-1',
+							resourceName: 'Checkout latency',
+						},
+					],
+					createdAt: '2026-11-17T00:00:00Z',
+					updatedAt: '2026-11-17T00:00:00Z',
+				},
+			],
+		};
+		chat.getThreadDetail.mockResolvedValue(detail);
+
+		await useAIAssistantStore.getState().loadThread('thread-1');
+
+		expect(lastMessage('thread-1').contexts).toStrictEqual([pickedDashboard]);
+	});
+});
+
+describe('useAIAssistantStore — unread replies', () => {
+	const summary = (threadId: string, archived: boolean): ThreadSummary => ({
+		threadId,
+		title: threadId,
+		archived,
+		createdAt: '2026-11-16T09:00:00Z',
+		updatedAt: '2026-11-16T09:00:00Z',
+	});
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		useAIAssistantStore.setState((s) => {
+			s.conversations = {};
+			s.streams = {};
+			s.activeConversationId = null;
+			s.unreadReplyIds = [];
+			s.hasLoadedThreads = false;
+		});
+	});
+
+	it('marks a finished reply unread under its thread id and saves it', async () => {
+		chat.createThread.mockResolvedValue('thread-reply');
+		chat.sendMessage.mockResolvedValue('exec');
+		chat.streamEvents.mockReturnValueOnce(
+			eventStream([
+				{
+					type: 'message',
+					executionId: 'exec',
+					messageId: 'm1',
+					delta: 'Done',
+					done: true,
+				},
+			]),
+		);
+
+		useAIAssistantStore.getState().startNewConversation();
+		await useAIAssistantStore.getState().sendMessage('hi');
+
+		expect(useAIAssistantStore.getState().unreadReplyIds).toStrictEqual([
+			'thread-reply',
+		]);
+		expect(
+			JSON.parse(localStorage.getItem('ai-assistant-store') ?? '{}').state
+				.unreadReplyIds,
+		).toStrictEqual(['thread-reply']);
+	});
+
+	it('drops the mark when the reply is read, or its chat archived or cleared', () => {
+		chat.updateThread.mockResolvedValue(summary('b', true));
+		useAIAssistantStore.setState((s) => {
+			['a', 'b', 'c'].forEach((id) => {
+				s.conversations[id] = { id, threadId: id, messages: [], createdAt: 0 };
+			});
+			s.unreadReplyIds = ['a', 'b', 'c'];
+		});
+		const { markReplyRead, archiveConversation, clearConversation } =
+			useAIAssistantStore.getState();
+
+		markReplyRead('a');
+		archiveConversation('b');
+		clearConversation('c');
+
+		expect(useAIAssistantStore.getState().unreadReplyIds).toStrictEqual([]);
+	});
+
+	it('keeps only loaded, unarchived threads once the list loads', async () => {
+		chat.listThreads.mockImplementation(({ archived }) =>
+			Promise.resolve({
+				threads:
+					archived === 'true'
+						? [summary('archived', true)]
+						: [summary('live', false)],
+				hasMore: false,
+			}),
+		);
+		useAIAssistantStore.setState((s) => {
+			s.unreadReplyIds = ['live', 'archived', 'gone'];
+		});
+
+		await useAIAssistantStore.getState().fetchThreads();
+
+		expect(useAIAssistantStore.getState().unreadReplyIds).toStrictEqual(['live']);
+		expect(useAIAssistantStore.getState().hasLoadedThreads).toBe(true);
+	});
+
+	it('keeps every mark when the list fails to load', async () => {
+		chat.listThreads.mockRejectedValue(new Error('down'));
+		useAIAssistantStore.setState((s) => {
+			s.unreadReplyIds = ['live'];
+		});
+
+		await useAIAssistantStore.getState().fetchThreads();
+
+		expect(useAIAssistantStore.getState().unreadReplyIds).toStrictEqual(['live']);
+		expect(useAIAssistantStore.getState().hasLoadedThreads).toBe(false);
+	});
+});
+
+describe('useAIAssistantStore — loading threads', () => {
+	const detail = (threadId: string): ThreadDetailResponse => ({
+		threadId,
+		createdAt: '2026-11-17T00:00:00Z',
+		updatedAt: '2026-11-17T00:00:00Z',
+		messages: [],
+	});
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		useAIAssistantStore.setState((s) => {
+			s.conversations = {};
+			s.loadingThreadIds = [];
+			s.activeConversationId = null;
+		});
+	});
+
+	it('keeps each thread loading until its own request settles', async () => {
+		let resolveA: (value: ThreadDetailResponse) => void = () => undefined;
+		let rejectB: (reason: Error) => void = () => undefined;
+		chat.getThreadDetail
+			.mockReturnValueOnce(
+				new Promise((resolve) => {
+					resolveA = resolve;
+				}),
+			)
+			.mockReturnValueOnce(
+				new Promise((_resolve, reject) => {
+					rejectB = reject;
+				}),
+			);
+		jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+		const loadA = useAIAssistantStore.getState().loadThread('a');
+		const loadB = useAIAssistantStore.getState().loadThread('b');
+		expect(useAIAssistantStore.getState().loadingThreadIds).toStrictEqual([
+			'a',
+			'b',
+		]);
+
+		resolveA(detail('a'));
+		await loadA;
+		expect(useAIAssistantStore.getState().loadingThreadIds).toStrictEqual(['b']);
+		expect(useAIAssistantStore.getState().activeConversationId).toBe('b');
+
+		rejectB(new Error('network'));
+		await loadB;
+		expect(useAIAssistantStore.getState().loadingThreadIds).toStrictEqual([]);
+	});
+});
+
+describe('openNewAIAssistantChat', () => {
+	const reply: Message = {
+		id: 'm1',
+		role: 'assistant',
+		content: 'Hi',
+		createdAt: 0,
+	};
+
+	beforeEach(() => {
+		useAIAssistantStore.setState((s) => {
+			s.conversations = {};
+			s.activeConversationId = null;
+			s.isDrawerOpen = false;
+		});
+	});
+
+	it('opens the drawer on a new chat, leaving the open one as it was', () => {
+		useAIAssistantStore.setState((s) => {
+			s.conversations.old = {
+				id: 'old',
+				threadId: 'old',
+				messages: [reply],
+				createdAt: 0,
+			};
+			s.activeConversationId = 'old';
+		});
+
+		openNewAIAssistantChat();
+
+		const { activeConversationId, conversations, isDrawerOpen } =
+			useAIAssistantStore.getState();
+		expect(activeConversationId).not.toBe('old');
+		expect(conversations[activeConversationId ?? ''].messages).toStrictEqual([]);
+		expect(conversations.old.messages).toStrictEqual([reply]);
+		expect(isDrawerOpen).toBe(true);
+	});
+
+	it('reuses the open chat while nothing has been sent in it', () => {
+		useAIAssistantStore.setState((s) => {
+			s.conversations.blank = { id: 'blank', messages: [], createdAt: 0 };
+			s.activeConversationId = 'blank';
+		});
+
+		openNewAIAssistantChat();
+
+		expect(useAIAssistantStore.getState().activeConversationId).toBe('blank');
+		expect(
+			Object.keys(useAIAssistantStore.getState().conversations),
+		).toStrictEqual(['blank']);
+	});
+});
+
+describe('history list', () => {
+	beforeEach(() => {
+		useAIAssistantStore.setState((s) => {
+			s.isDrawerOpen = false;
+			s.isModalOpen = false;
+			s.isHistoryOpen = false;
+		});
+	});
+
+	it('closes the panel when it opens', () => {
+		useAIAssistantStore.setState((s) => {
+			s.isDrawerOpen = true;
+		});
+
+		useAIAssistantStore.getState().setHistoryOpen(true);
+
+		const { isHistoryOpen, isDrawerOpen } = useAIAssistantStore.getState();
+		expect(isHistoryOpen).toBe(true);
+		expect(isDrawerOpen).toBe(false);
+	});
+
+	it.each([
+		['panel', (): void => useAIAssistantStore.getState().openDrawer()],
+		['popup chat', (): void => useAIAssistantStore.getState().openModal()],
+	])('closes when the %s opens', (_surface, open) => {
+		useAIAssistantStore.getState().setHistoryOpen(true);
+
+		open();
+
+		expect(useAIAssistantStore.getState().isHistoryOpen).toBe(false);
+	});
+});

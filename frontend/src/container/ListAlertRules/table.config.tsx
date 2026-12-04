@@ -1,14 +1,15 @@
-import { Badge, BadgeColor } from '@signozhq/ui/badge';
+import { Badge, type BadgeColorType } from '@signozhq/ui/badge';
 import { SEVERITY_BADGE_COLORS } from 'components/Alerts/constants';
 import LabelColumn from 'components/Alerts/LabelColumn';
 import type { TableColumnDef } from 'components/TanStackTableView';
 import TanStackTable from 'components/TanStackTableView';
 import { DATE_TIME_FORMATS } from 'constants/dateTimeFormats';
 
+import styles from './ListAlertRules.module.scss';
 import type { AlertRule } from './types';
 
-const STATE_CONFIG: Record<string, { color: BadgeColor; label: string }> = {
-	firing: { color: 'error', label: 'Firing' },
+const STATE_CONFIG: Record<string, { color: BadgeColorType; label: string }> = {
+	firing: { color: 'danger', label: 'Firing' },
 	inactive: { color: 'success', label: 'OK' },
 	pending: { color: 'warning', label: 'Pending' },
 	disabled: { color: 'secondary', label: 'Disabled' },
@@ -22,21 +23,22 @@ export function getAlertRuleColumns(
 			id: 'state',
 			header: 'Status',
 			accessorKey: 'state',
-			width: { fixed: '100px' },
+			width: { fixed: '130px' },
 			enableSort: true,
 			enableRemove: false,
 			enableMove: false,
 			cell: ({ row, value }): JSX.Element => {
 				const state = String(value ?? '').toLowerCase();
 				const config = STATE_CONFIG[state] ?? {
-					color: 'secondary' as BadgeColor,
+					color: 'secondary',
 					label: 'Unknown',
 				};
 				return (
 					<Badge
 						color={config.color}
-						variant="outline"
+						variant="outlined"
 						testId={`alert-row-${row.id ?? ''}-state`}
+						width="min-content"
 					>
 						{config.label}
 					</Badge>
@@ -61,29 +63,32 @@ export function getAlertRuleColumns(
 			),
 		},
 		{
-			id: 'severity',
-			header: 'Severity',
-			accessorFn: (row) => row.labels?.severity ?? '',
-			width: { fixed: '120px' },
+			id: 'thresholds',
+			header: 'Thresholds',
+			accessorKey: 'thresholds',
+			width: { fixed: '160px' },
 			enableSort: true,
 			enableMove: false,
 			cell: ({ row, value }): JSX.Element => {
-				const severity = String(value ?? '').toLowerCase();
-				if (!severity) {
-					return (
-						<TanStackTable.Text data-testid={`alert-row-${row.id ?? ''}-severity`}>
-							-
-						</TanStackTable.Text>
-					);
+				const testId = `alert-row-${row.id ?? ''}-thresholds`;
+				const thresholds = (value as string[] | undefined) ?? [];
+				if (!thresholds.length) {
+					return <TanStackTable.Text data-testid={testId}>-</TanStackTable.Text>;
 				}
 				return (
-					<Badge
-						color={SEVERITY_BADGE_COLORS[severity] ?? 'secondary'}
-						variant="outline"
-						testId={`alert-row-${row.id ?? ''}-severity`}
-					>
-						{severity}
-					</Badge>
+					<div className={styles.thresholds} data-testid={testId}>
+						{thresholds.map((threshold) => (
+							<Badge
+								key={threshold}
+								textTransform="none"
+								color={SEVERITY_BADGE_COLORS[threshold] ?? 'secondary'}
+								variant="outlined"
+								testId={`${testId}-${threshold}`}
+							>
+								{threshold}
+							</Badge>
+						))}
+					</div>
 				);
 			},
 		},
@@ -94,18 +99,25 @@ export function getAlertRuleColumns(
 			width: { default: '100%' },
 			enableSort: false,
 			enableMove: false,
-			cell: ({ value }): JSX.Element => {
+			cell: ({ row, value }): JSX.Element => {
 				const labels = value as Record<string, string> | undefined;
 				if (!labels) {
 					return <TanStackTable.Text>-</TanStackTable.Text>;
 				}
 
-				const tagKeys = Object.keys(labels).filter((k) => k !== 'severity');
+				const tagKeys = Object.keys(labels);
 				if (!tagKeys.length) {
 					return <TanStackTable.Text>-</TanStackTable.Text>;
 				}
 
-				return <LabelColumn labels={tagKeys} value={labels} color="sakura" />;
+				return (
+					<LabelColumn
+						labels={tagKeys}
+						value={labels}
+						color="secondary"
+						testId={`alert-row-${row.id ?? ''}-labels`}
+					/>
+				);
 			},
 		},
 		{

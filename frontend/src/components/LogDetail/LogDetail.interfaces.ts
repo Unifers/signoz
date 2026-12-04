@@ -1,7 +1,5 @@
-import { DrawerProps } from 'antd';
-import { AddToQueryHOCProps } from 'components/Logs/AddToQueryHOC';
-import { ChangeViewFunctionType } from 'container/ExplorerOptions/types';
-import { ActionItemProps } from 'container/LogDetailedView/ActionItem';
+import { MouseEventHandler } from 'react';
+import { ChangeViewFunctionType } from 'hooks/useHandleExplorerTabChange';
 import { IField } from 'types/api/logs/fields';
 import { ILog } from 'types/api/logs/log';
 
@@ -9,17 +7,27 @@ import { VIEWS } from './constants';
 
 export type LogDetailProps = {
 	log: ILog | null;
-	selectedTab: VIEWS;
+	selectedTab?: VIEWS;
 	handleChangeSelectedView?: ChangeViewFunctionType;
 	isListViewPanel?: boolean;
 	listViewPanelSelectedFields?: IField[] | null;
 	logs?: ILog[];
 	onNavigateLog?: (log: ILog) => void;
 	onScrollToLog?: (logId: string) => void;
-} & Pick<AddToQueryHOCProps, 'onAddToQuery'> &
-	Partial<Pick<ActionItemProps, 'onClickActionItem'>> &
-	Pick<DrawerProps, 'onClose'>;
+	handleOpenInExplorer?: MouseEventHandler;
+	onApplyLogFilter?: (expression: string) => void;
+	onClose: () => void;
+};
 
-export type LogDetailInnerProps = LogDetailProps & {
-	log: NonNullable<LogDetailProps['log']>;
+export type LogDetailBodyProps = Pick<
+	LogDetailProps,
+	| 'selectedTab'
+	| 'isListViewPanel'
+	| 'handleChangeSelectedView'
+	| 'onApplyLogFilter'
+	| 'onClose'
+> & {
+	log: ILog;
+	onPrev: () => void;
+	onNext: () => void;
 };

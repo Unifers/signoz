@@ -2,20 +2,21 @@ package httplicensing
 
 import (
 	"context"
-	"encoding/json"
+	"log/slog"
 	"os"
 	"time"
 
-	"github.com/tidwall/gjson"
-
 	"github.com/SigNoz/signoz/ee/licensing/licensingstore/sqllicensingstore"
 	"github.com/SigNoz/signoz/pkg/analytics"
+	"github.com/SigNoz/signoz/pkg/cache"
 	"github.com/SigNoz/signoz/pkg/errors"
 	"github.com/SigNoz/signoz/pkg/factory"
 	"github.com/SigNoz/signoz/pkg/licensing"
 	"github.com/SigNoz/signoz/pkg/modules/organization"
 	"github.com/SigNoz/signoz/pkg/sqlstore"
+	"github.com/SigNoz/signoz/pkg/types/analyticstypes"
 	"github.com/SigNoz/signoz/pkg/types/licensetypes"
+	"github.com/SigNoz/signoz/pkg/types/zeustypes"
 	"github.com/SigNoz/signoz/pkg/valuer"
 	"github.com/SigNoz/signoz/pkg/zeus"
 )
@@ -27,16 +28,17 @@ type provider struct {
 	settings  factory.ScopedProviderSettings
 	orgGetter organization.Getter
 	analytics analytics.Analytics
+	cache     cache.Cache
 	stopChan  chan struct{}
 }
 
-func NewProviderFactory(store sqlstore.SQLStore, zeus zeus.Zeus, orgGetter organization.Getter, analytics analytics.Analytics) factory.ProviderFactory[licensing.Licensing, licensing.Config] {
+func NewProviderFactory(store sqlstore.SQLStore, zeus zeus.Zeus, orgGetter organization.Getter, analytics analytics.Analytics, cache cache.Cache) factory.ProviderFactory[licensing.Licensing, licensing.Config] {
 	return factory.NewProviderFactory(factory.MustNewName("http"), func(ctx context.Context, providerSettings factory.ProviderSettings, config licensing.Config) (licensing.Licensing, error) {
-		return New(ctx, providerSettings, config, store, zeus, orgGetter, analytics)
+		return New(ctx, providerSettings, config, store, zeus, orgGetter, analytics, cache)
 	})
 }
 
-func New(ctx context.Context, ps factory.ProviderSettings, config licensing.Config, sqlstore sqlstore.SQLStore, zeus zeus.Zeus, orgGetter organization.Getter, analytics analytics.Analytics) (licensing.Licensing, error) {
+func New(ctx context.Context, ps factory.ProviderSettings, config licensing.Config, sqlstore sqlstore.SQLStore, zeus zeus.Zeus, orgGetter organization.Getter, analytics analytics.Analytics, cache cache.Cache) (licensing.Licensing, error) {
 	settings := factory.NewScopedProviderSettings(ps, "github.com/SigNoz/signoz/ee/licensing/httplicensing")
 	licensestore := sqllicensingstore.New(sqlstore)
 	return &provider{
@@ -47,6 +49,7 @@ func New(ctx context.Context, ps factory.ProviderSettings, config licensing.Conf
 		orgGetter: orgGetter,
 		stopChan:  make(chan struct{}),
 		analytics: analytics,
+		cache:     cache,
 	}, nil
 }
 
@@ -98,124 +101,167 @@ func (provider *provider) Validate(ctx context.Context) error {
 	return nil
 }
 
-func (provider *provider) Activate(ctx context.Context, organizationID valuer.UUID, key string) error {
+func (provider *provider) Activate(ctx context.Context, organizationID valuer.UUID, key string) (*licensetypes.License, error) {
 	if os.Getenv("SIGNOZ_DISABLE_LICENSE_CHECK") == "true" {
-		return nil
+		return provider.GetActive(ctx, organizationID)
 	}
 
-	data, err := provider.zeus.GetLicense(ctx, key)
+	zeusLicense, err := provider.zeus.GetLicense(ctx, key)
 	if err != nil {
-		return errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "unable to fetch license data with upstream server")
+		return nil, errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "unable to fetch license data with upstream server")
 	}
 
-	license, err := licensetypes.NewLicense(data, organizationID)
+	license, err := licensetypes.NewLicense(zeusLicense, organizationID)
 	if err != nil {
-		return errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "failed to create license entity")
+		return nil, errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "failed to create license entity")
 	}
 
 	storableLicense := licensetypes.NewStorableLicenseFromLicense(license)
 	err = provider.store.Create(ctx, storableLicense)
 	if err != nil {
+		return nil, err
+	}
+
+	provider.cache.Delete(ctx, organizationID, activeLicenseCacheKey)
+	return license, nil
+}
+
+func (provider *provider) Get(ctx context.Context, organizationID valuer.UUID, licenseID valuer.UUID) (*licensetypes.License, error) {
+	storableLicense, err := provider.store.Get(ctx, organizationID, licenseID)
+	if err != nil {
+		return nil, err
+	}
+
+	return licensetypes.NewLicenseFromStorableLicense(storableLicense)
+}
+
+func (provider *provider) List(ctx context.Context, organizationID valuer.UUID) ([]*licensetypes.License, error) {
+	storableLicenses, err := provider.store.GetAll(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+
+	licenses := make([]*licensetypes.License, 0, len(storableLicenses))
+	for _, storableLicense := range storableLicenses {
+		license, err := licensetypes.NewLicenseFromStorableLicense(storableLicense)
+		if err != nil {
+			return nil, err
+		}
+
+		licenses = append(licenses, license)
+	}
+
+	return licenses, nil
+}
+
+func (provider *provider) Delete(ctx context.Context, organizationID valuer.UUID, licenseID valuer.UUID) error {
+	license, err := provider.Get(ctx, organizationID, licenseID)
+	if err != nil {
 		return err
 	}
 
+	if err := license.ErrIfCloud(); err != nil {
+		return errors.WithAdditionalf(err, "license %s cannot be deleted", licenseID.StringValue())
+	}
+
+	if err := provider.store.Delete(ctx, organizationID, licenseID); err != nil {
+		return err
+	}
+
+	provider.cache.Delete(ctx, organizationID, activeLicenseCacheKey)
 	return nil
 }
 
+// GetActive caches both an active license and no active license, but never a store error.
+// With mockActiveLicense set it always reports an active enterprise license, as this fork runs without a license server.
 func (provider *provider) GetActive(ctx context.Context, organizationID valuer.UUID) (*licensetypes.License, error) {
-	mockFeatures := make([]*licensetypes.Feature, len(licensetypes.EnterprisePlan))
-	for i, f := range licensetypes.EnterprisePlan {
-		mockFeatures[i] = &licensetypes.Feature{
-			Name:       f.Name,
-			Active:     true,
-			Usage:      f.Usage,
-			UsageLimit: f.UsageLimit,
-			Route:      f.Route,
-		}
+	if mockActiveLicense {
+		return newMockEnterpriseLicense(organizationID)
 	}
 
-	return &licensetypes.License{
-		ID:              valuer.MustNewUUID("019f2f95-3d69-748c-b070-c3a5484f9942"),
-		Key:             "mock-enterprise-license-key",
-		Data:            map[string]interface{}{
-			"status": "VALID",
-			"state": "ACTIVATED",
-			"platform": "SELF_HOSTED",
-			"event_queue": map[string]interface{}{
-				"event": "",
-				"status": "",
-				"scheduled_at": time.Now().Add(365 * 24 * time.Hour).Format(time.RFC3339),
-				"created_at": time.Now().Format(time.RFC3339),
-				"updated_at": time.Now().Format(time.RFC3339),
-			},
-			"plan": map[string]interface{}{
-				"name": "enterprise",
-				"is_active": true,
-				"description": "Enterprise Plan",
-				"created_at": time.Now().Format(time.RFC3339),
-				"updated_at": time.Now().Format(time.RFC3339),
-			},
-			"free_until": time.Now().Add(365 * 24 * time.Hour).Format(time.RFC3339),
-			"valid_from": float64(time.Now().Add(-24 * time.Hour).Unix()),
-			"valid_until": float64(time.Now().Add(365 * 24 * time.Hour).Unix()),
-			"features": mockFeatures,
-		},
-		PlanName:        licensetypes.PlanNameEnterprise,
-		Features:        mockFeatures,
-		ValidFrom:       time.Now().Add(-24 * time.Hour).Unix(),
-		ValidUntil:      time.Now().Add(365 * 24 * time.Hour).Unix(),
-		Status:          valuer.NewString("VALID"),
-		State:           "ACTIVATED",
-		CreatedAt:       time.Now(),
-		UpdatedAt:       time.Now(),
-		LastValidatedAt: time.Now(),
-		OrganizationID:  organizationID,
-	}, nil
+	if cached, ok := provider.getActiveFromCache(ctx, organizationID); ok {
+		if cached.License == nil {
+			return nil, licensetypes.ErrActiveLicenseNotFound(organizationID)
+		}
+
+		return cached.License, nil
+	}
+
+	activeLicense, err := provider.getActiveFromStore(ctx, organizationID)
+	if err != nil && !errors.Ast(err, errors.TypeNotFound) {
+		return nil, err
+	}
+
+	if cacheErr := provider.cache.Set(ctx, organizationID, activeLicenseCacheKey, &cachedActiveLicense{License: activeLicense}, activeLicenseCacheTTL); cacheErr != nil {
+		provider.settings.Logger().WarnContext(ctx, "failed to write active license to cache", errors.Attr(cacheErr), slog.String("org_id", organizationID.StringValue()))
+	}
+
+	return activeLicense, err
 }
 
 func (provider *provider) Refresh(ctx context.Context, organizationID valuer.UUID) error {
-	return nil
-}
-
-func (provider *provider) Checkout(ctx context.Context, organizationID valuer.UUID, postableSubscription *licensetypes.PostableSubscription) (*licensetypes.GettableSubscription, error) {
-	activeLicense, err := provider.GetActive(ctx, organizationID)
-	if err != nil {
-		return nil, err
+	if os.Getenv("SIGNOZ_DISABLE_LICENSE_CHECK") == "true" {
+		return nil
 	}
 
-	body, err := json.Marshal(postableSubscription)
+	activeLicense, err := provider.getActiveFromStore(ctx, organizationID)
 	if err != nil {
-		return nil, errors.Wrapf(err, errors.TypeInvalidInput, errors.CodeInvalidInput, "failed to marshal checkout payload")
-	}
-
-	response, err := provider.zeus.GetCheckoutURL(ctx, activeLicense.Key, body)
-	if err != nil {
-		if errors.Ast(err, errors.TypeAlreadyExists) {
-			return nil, errors.WithAdditionalf(err, "checkout has already been completed for this account. Please click 'Refresh Status' to sync your subscription")
+		if errors.Ast(err, errors.TypeNotFound) {
+			return nil
 		}
-		return nil, err
+		provider.settings.Logger().ErrorContext(ctx, "license validation failed", slog.String("org_id", organizationID.StringValue()))
+		return err
 	}
 
-	return &licensetypes.GettableSubscription{RedirectURL: gjson.GetBytes(response, "url").String()}, nil
-}
-
-func (provider *provider) Portal(ctx context.Context, organizationID valuer.UUID, postableSubscription *licensetypes.PostableSubscription) (*licensetypes.GettableSubscription, error) {
-	activeLicense, err := provider.GetActive(ctx, organizationID)
+	zeusLicense, err := provider.zeus.GetLicense(ctx, activeLicense.Key)
 	if err != nil {
-		return nil, err
+		if time.Since(activeLicense.LastValidatedAt) > time.Duration(provider.config.FailureThreshold)*provider.config.PollInterval {
+			activeLicense.UpdateFeatures(licensetypes.BasicPlan)
+			updatedStorableLicense := licensetypes.NewStorableLicenseFromLicense(activeLicense)
+			err = provider.store.Update(ctx, organizationID, updatedStorableLicense)
+			if err != nil {
+				return err
+			}
+
+			provider.cache.Delete(ctx, organizationID, activeLicenseCacheKey)
+			return nil
+		}
+		return err
 	}
 
-	body, err := json.Marshal(postableSubscription)
+	err = activeLicense.Update(zeusLicense)
 	if err != nil {
-		return nil, errors.Wrapf(err, errors.TypeInvalidInput, errors.CodeInvalidInput, "failed to marshal portal payload")
+		return errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "failed to create license entity from license data")
 	}
 
-	response, err := provider.zeus.GetPortalURL(ctx, activeLicense.Key, body)
+	updatedStorableLicense := licensetypes.NewStorableLicenseFromLicense(activeLicense)
+	err = provider.store.Update(ctx, organizationID, updatedStorableLicense)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	return &licensetypes.GettableSubscription{RedirectURL: gjson.GetBytes(response, "url").String()}, nil
+	provider.cache.Delete(ctx, organizationID, activeLicenseCacheKey)
+
+	stats := licensetypes.NewStatsFromLicense(activeLicense)
+	provider.analytics.Send(ctx,
+		analyticstypes.Track{
+			UserId:     "stats_" + organizationID.String(),
+			Event:      "License Updated",
+			Properties: analyticstypes.NewPropertiesFromMap(stats),
+			Context: &analyticstypes.Context{
+				Extra: map[string]interface{}{
+					analyticstypes.KeyGroupID: organizationID.String(),
+				},
+			},
+		},
+		analyticstypes.Group{
+			UserId:  "stats_" + organizationID.String(),
+			GroupId: organizationID.String(),
+			Traits:  analyticstypes.NewTraitsFromMap(stats),
+		},
+	)
+
+	return nil
 }
 
 func (provider *provider) GetFeatureFlags(ctx context.Context, organizationID valuer.UUID) ([]*licensetypes.Feature, error) {
@@ -241,4 +287,57 @@ func (provider *provider) Collect(ctx context.Context, orgID valuer.UUID) (map[s
 	}
 
 	return licensetypes.NewStatsFromLicense(activeLicense), nil
+}
+
+func (provider *provider) getActiveFromCache(ctx context.Context, organizationID valuer.UUID) (*cachedActiveLicense, bool) {
+	cached := new(cachedActiveLicense)
+	err := provider.cache.Get(ctx, organizationID, activeLicenseCacheKey, cached)
+	if err != nil {
+		if !errors.Ast(err, errors.TypeNotFound) {
+			provider.settings.Logger().WarnContext(ctx, "failed to read active license from cache", errors.Attr(err), slog.String("org_id", organizationID.StringValue()))
+		}
+
+		return nil, false
+	}
+
+	if cached.License != nil && cached.License.IsExpired() {
+		return nil, false
+	}
+
+	return cached, true
+}
+
+func (provider *provider) getActiveFromStore(ctx context.Context, organizationID valuer.UUID) (*licensetypes.License, error) {
+	storableLicenses, err := provider.store.GetAll(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+
+	return licensetypes.GetActiveLicenseFromStorableLicenses(storableLicenses, organizationID)
+}
+
+var mockActiveLicense = true
+
+func newMockEnterpriseLicense(organizationID valuer.UUID) (*licensetypes.License, error) {
+	now := time.Now()
+	features := make([]zeustypes.LicenseFeature, 0, len(licensetypes.EnterprisePlan))
+	for _, feature := range licensetypes.EnterprisePlan {
+		features = append(features, zeustypes.LicenseFeature{Name: feature.Name.StringValue(), Active: true, Usage: feature.Usage, UsageLimit: feature.UsageLimit, Route: feature.Route})
+	}
+
+	return licensetypes.NewLicense(&zeustypes.License{
+		ID:         valuer.MustNewUUID("019f2f95-3d69-748c-b070-c3a5484f9942"),
+		Key:        "mock-enterprise-license-key",
+		ValidFrom:  now.Add(-24 * time.Hour).Unix(),
+		ValidUntil: now.Add(365 * 24 * time.Hour).Unix(),
+		Status:     "VALID",
+		State:      "ACTIVATED",
+		Platform:   licensetypes.LicensePlatformSelfHosted.StringValue(),
+		FreeUntil:  now.Add(365 * 24 * time.Hour),
+		CreatedAt:  now,
+		UpdatedAt:  now,
+		Plan:       zeustypes.LicensePlan{Name: licensetypes.PlanNameEnterprise.StringValue(), Description: "Enterprise Plan", IsActive: true, CreatedAt: now, UpdatedAt: now},
+		Features:   features,
+		EventQueue: zeustypes.LicenseEventQueue{ScheduledAt: now.Add(365 * 24 * time.Hour), CreatedAt: now, UpdatedAt: now},
+	}, organizationID)
 }

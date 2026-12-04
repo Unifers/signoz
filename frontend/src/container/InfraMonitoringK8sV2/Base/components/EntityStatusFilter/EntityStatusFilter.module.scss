@@ -1,0 +1,20 @@
+.statusFilterGroup {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.statusFilter {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.statusFilterLabel {
+	color: var(--muted-foreground);
+	white-space: nowrap;
+}
+
+.statusFilterControl {
+	min-width: 180px;
+}

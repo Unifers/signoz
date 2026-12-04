@@ -4,62 +4,40 @@
 	margin: 0 auto var(--spacing-20);
 
 	.pageHeader {
-		margin-bottom: var(--spacing-8);
-
-		.pageHeaderTitle {
-			font-weight: var(--label-medium-500-font-weight);
-			font-size: var(--label-medium-500-font-size);
-			line-height: 32px;
-			letter-spacing: -0.08px;
-			color: var(--l1-foreground);
-		}
-
-		.pageHeaderSubtitle {
-			font-size: var(--font-size-sm);
-			line-height: var(--line-height-20);
-			letter-spacing: -0.07px;
-			color: var(--l2-foreground);
-		}
+		margin-bottom: var(--spacing-4);
 	}
 
 	.pageInfoTitle {
 		margin: 0;
-		font-size: var(--font-size-sm);
-		font-weight: var(--font-weight-medium);
-		line-height: var(--line-height-20);
+		font-size: var(--paragraph-base-500-font-size);
+		font-weight: var(--paragraph-base-500-font-weight);
+		line-height: var(--paragraph-base-500-line-height);
 		letter-spacing: -0.07px;
 		color: var(--l1-foreground);
 	}
 
 	.pageInfoSubtitle {
 		margin: 0;
-		font-size: var(--font-size-sm);
-		font-weight: var(--font-weight-normal);
-		line-height: var(--line-height-18);
+		font-size: var(--paragraph-base-400-font-size);
+		line-height: var(--paragraph-base-400-line-height);
 		letter-spacing: -0.07px;
 		color: var(--l2-foreground);
 	}
 
 	.pageInfo {
+		margin-bottom: var(--spacing-4);
+
 		:global(.ant-card) {
 			padding: var(--padding-3);
 		}
-
-		.billingManageBtn {
-			background: var(--l3-background);
-
-			&:hover {
-				background: var(--l3-background-hover);
-			}
-		}
 	}
 
-	.billingSummary {
-		margin: var(--spacing-12) var(--spacing-4);
+	.usageDenied {
+		margin-bottom: var(--spacing-4);
 	}
 
 	.billingDetails {
-		margin: var(--spacing-12) 0;
+		margin: var(--spacing-4) 0;
 		border: 1px solid var(--l1-border);
 		border-radius: 2px;
 		overflow: hidden;
@@ -73,8 +51,8 @@
 				height: 52px;
 				padding: 0 var(--padding-4);
 				color: var(--l3-foreground);
-				font-size: var(--font-size-xs);
-				font-weight: var(--font-weight-medium);
+				font-size: var(--uppercase-small-500-font-size);
+				font-weight: var(--uppercase-small-500-font-weight);
 				letter-spacing: 0.48px;
 				text-transform: uppercase;
 			}
@@ -85,7 +63,7 @@
 				background: var(--l2-background);
 				border-bottom: 1px solid var(--l1-border);
 				color: var(--l2-foreground);
-				font-size: var(--font-size-sm);
+				font-size: var(--label-base-400-font-size);
 
 				&:first-child {
 					color: var(--l1-foreground);
@@ -128,19 +106,10 @@
 	}
 
 	.upgradePlanBenefits {
-		margin: 0 var(--spacing-4);
+		margin: 0;
 		border: 1px solid var(--l1-border);
 		border-radius: 5px;
 		padding: 0 var(--padding-12);
-
-		.planBenefits {
-			.planBenefit {
-				display: flex;
-				align-items: center;
-				gap: var(--spacing-8);
-				margin: var(--spacing-8) 0;
-			}
-		}
 	}
 
 	.billingGraphSection {
@@ -155,14 +124,7 @@
 			padding: var(--padding-3) var(--padding-4);
 			border-top: 1px solid var(--l1-border);
 			background: var(--l2-background);
-
-			.billingFooterBtn {
-				background: var(--l3-background);
-
-				&:hover {
-					background: var(--l3-background-hover);
-				}
-			}
+			align-items: center;
 		}
 	}
 
@@ -176,12 +138,9 @@
 	}
 
 	.billingUpdateNote {
-		margin-top: var(--spacing-8);
-		font-family: var(--font-family-inter);
-		font-size: var(--font-size-sm);
-		font-style: normal;
-		font-weight: var(--font-weight-normal);
-		line-height: 22px;
+		margin-top: var(--spacing-4);
+		font-family: var(--label-base-400-font-family);
+		font-size: var(--label-base-400-font-size);
 		letter-spacing: -0.07px;
 	}
 

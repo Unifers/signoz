@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@signozhq/ui/button';
 import { Checkbox } from '@signozhq/ui/checkbox';
 import { Input } from '@signozhq/ui/input';
-import { Input as AntdInput } from 'antd';
 import logEvent from 'api/common/logEvent';
 import { ArrowRight } from '@signozhq/icons';
 import { useAppContext } from 'providers/App/App';
@@ -101,6 +100,16 @@ export function AboutSigNozQuestions({
 			handleInterestChange(option, Boolean(checked));
 		};
 
+	const getNextDisabledReason = (): string => {
+		if (discoverSignoz === '') {
+			return 'Tell us how you first came across SigNoz';
+		}
+		if (interestInSignoz.length === 0) {
+			return 'Select what got you interested in SigNoz';
+		}
+		return 'Describe what got you interested in SigNoz';
+	};
+
 	const handleOnNext = (): void => {
 		setSignozDetails({
 			discoverSignoz,
@@ -129,12 +138,13 @@ export function AboutSigNozQuestions({
 					<div className="form-group">
 						<div className="question">How did you first come across SigNoz?</div>
 
-						<AntdInput.TextArea
-							className="discover-signoz-input"
-							placeholder={`e.g., googling "datadog alternative", a post on r/devops, from a friend/colleague, a LinkedIn post, ChatGPT, etc.`}
+						<Input.TextArea
+							testId="discover-signoz-input"
+							placeholder="e.g., I asked ChatGPT for Datadog alternatives, searched Google for “OpenTelemetry tools,” saw a Reddit or LinkedIn post, or heard about it from a colleague."
 							value={discoverSignoz}
 							autoFocus
 							rows={4}
+							enterKeyHint="enter"
 							onChange={(e): void => setDiscoverSignoz(e.target.value)}
 						/>
 					</div>
@@ -145,7 +155,9 @@ export function AboutSigNozQuestions({
 							{shuffledOptionKeys.map((option: string) => (
 								<div key={option} className="checkbox-item">
 									<Checkbox
+										color="primary"
 										id={`checkbox-${option}`}
+										testId={`interest-${option}`}
 										value={interestInSignoz.includes(option)}
 										onChange={createInterestChangeHandler(option)}
 									>
@@ -156,21 +168,26 @@ export function AboutSigNozQuestions({
 
 							<div className="checkbox-item checkbox-item-others">
 								<Checkbox
+									color="primary"
 									id="others-checkbox"
+									testId="interest-Others"
 									value={interestInSignoz.includes('Others')}
 									onChange={createInterestChangeHandler('Others')}
 								>
 									{interestInSignoz.includes('Others') ? '' : 'Others'}
 								</Checkbox>
 								{interestInSignoz.includes('Others') && (
-									<Input
-										type="text"
-										className="onboarding-questionaire-other-input"
-										placeholder="What got you interested in SigNoz?"
-										value={otherInterestInSignoz}
-										autoFocus
-										onChange={(e): void => setOtherInterestInSignoz(e.target.value)}
-									/>
+									<div className="onboarding-questionaire-other-input">
+										<Input
+											type="text"
+											placeholder="What got you interested in SigNoz?"
+											testId="other-interest-input"
+											value={otherInterestInSignoz}
+											autoFocus
+											width="100%"
+											onChange={(e): void => setOtherInterestInSignoz(e.target.value)}
+										/>
+									</div>
 								)}
 							</div>
 						</div>
@@ -179,12 +196,15 @@ export function AboutSigNozQuestions({
 
 				<div className="onboarding-buttons-container">
 					<Button
+						size="md"
 						variant="solid"
 						color="primary"
-						className={`onboarding-next-button ${isNextDisabled ? 'disabled' : ''}`}
+						width="100%"
 						onClick={handleOnNext}
 						disabled={isNextDisabled}
+						disabledTooltip={getNextDisabledReason()}
 						suffix={<ArrowRight size={12} />}
+						testId="about-signoz-next"
 					>
 						Next
 					</Button>

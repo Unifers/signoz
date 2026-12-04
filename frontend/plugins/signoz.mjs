@@ -13,6 +13,15 @@ import noAntdComponents from './rules/no-antd-components.mjs';
 import noSignozhqUiBarrel from './rules/no-signozhq-ui-barrel.mjs';
 import noCssModuleBracketAccess from './rules/no-css-module-bracket-access.mjs';
 import noDashboardFetchOutsideRoot from './rules/no-dashboard-fetch-outside-root.mjs';
+import noConditionalTextNodesWithSiblings from './rules/no-conditional-text-nodes-with-siblings.mjs';
+import noReturnTextNodes from './rules/no-return-text-nodes.mjs';
+import noMswInStoryFile from './rules/no-msw-in-story-file.mjs';
+import noDirectReactRouterImport from './rules/no-direct-react-router-import.mjs';
+import noTextCss from './rules/no-text-css.mjs';
+import requireDisableReason from './rules/require-disable-reason.mjs';
+import noDomNodeAccess from './rules/no-dom-node-access.mjs';
+import noBuilderAiQueryAccess from './rules/no-builder-ai-query-access.mjs';
+import noMonacoStrippedFeatures from './rules/no-monaco-stripped-features.mjs';
 
 export default {
 	meta: {
@@ -27,5 +36,14 @@ export default {
 		'no-signozhq-ui-barrel': noSignozhqUiBarrel,
 		'no-css-module-bracket-access': noCssModuleBracketAccess,
 		'no-dashboard-fetch-outside-root': noDashboardFetchOutsideRoot,
+		'no-conditional-text-nodes-with-siblings': noConditionalTextNodesWithSiblings,
+		'no-return-text-nodes': noReturnTextNodes,
+		'no-msw-in-story-file': noMswInStoryFile,
+		'no-direct-react-router-import': noDirectReactRouterImport,
+		'no-text-css': noTextCss,
+		'require-disable-reason': requireDisableReason,
+		'no-dom-node-access': noDomNodeAccess,
+		'no-builder-ai-query-access': noBuilderAiQueryAccess,
+		'no-monaco-stripped-features': noMonacoStrippedFeatures,
 	},
 };

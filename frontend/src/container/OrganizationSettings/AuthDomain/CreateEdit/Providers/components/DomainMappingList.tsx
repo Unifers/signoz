@@ -58,11 +58,13 @@ function DomainMappingList({
 								</Form.Item>
 
 								<Button
+									size="md"
 									variant="ghost"
 									color="secondary"
-									className="domain-mapping-list__remove-btn"
 									onClick={(): void => remove(field.name)}
 									aria-label="Remove mapping"
+									testId="domain-mapping-remove"
+									icon
 								>
 									<Trash2 size={12} />
 								</Button>
@@ -70,6 +72,7 @@ function DomainMappingList({
 						))}
 
 						<Button
+							size="md"
 							variant="outlined"
 							color="secondary"
 							onClick={(): void => add({ domain: '', adminEmail: '' })}

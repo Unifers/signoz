@@ -1,0 +1,10 @@
+.actions {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-6);
+}
+
+.unsavedChanges {
+	font-size: var(--label-base-400-font-size);
+	color: var(--accent-amber);
+}

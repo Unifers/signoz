@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Typography } from '@signozhq/ui/typography';
-import { Button, ButtonGroup } from '@signozhq/ui/button';
+import { ButtonGroup } from '@signozhq/ui/button-group';
 import { Skeleton } from 'antd';
 
 import { useRolePermissions } from '../../hooks/useRolePermissions';
@@ -79,9 +79,19 @@ function PermissionOverview({
 	if (isError || !permissions) {
 		return (
 			<div className={styles.container} data-testid="permission-overview-error">
-				<Typography.Text className={styles.errorText} align="center" color="danger">
+				<Typography
+					variant="paragraph"
+					size="base"
+					weight="regular"
+					color="danger"
+					as="p"
+					display="inline-block"
+					align="center"
+					padding={4}
+					textOverflow="wrap"
+				>
 					Failed to load permissions
-				</Typography.Text>
+				</Typography>
 			</div>
 		);
 	}
@@ -94,14 +104,21 @@ function PermissionOverview({
 					color="secondary"
 					size="sm"
 					testId="toggle-all-group"
-				>
-					<Button onClick={handleExpandAll} data-testid="expand-all-button">
-						Expand all
-					</Button>
-					<Button onClick={handleCollapseAll} data-testid="collapse-all-button">
-						Collapse all
-					</Button>
-				</ButtonGroup>
+					items={[
+						{
+							value: 'expand-all',
+							label: 'Expand all',
+							onClick: handleExpandAll,
+							testId: 'expand-all-button',
+						},
+						{
+							value: 'collapse-all',
+							label: 'Collapse all',
+							onClick: handleCollapseAll,
+							testId: 'collapse-all-button',
+						},
+					]}
+				/>
 			</div>
 			<div className={styles.grid}>
 				{resources.map((resource) => (

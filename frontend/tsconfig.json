@@ -26,9 +26,6 @@
 		"incremental": true,
 		"tsBuildInfoFile": "./node_modules/.cache/ts/tsconfig.tsbuildinfo",
 		"paths": {
-			"@constants/*": [
-				"./src/container/OnboardingContainer/constants/*"
-			],
 			"@/*": [
 				"./src/*"
 			],
@@ -36,6 +33,7 @@
 				"./__mocks__/*"
 			],
 			"api": ["./src/api"],
+			"app/*": ["./src/app/*"],
 			"AppRoutes": ["./src/AppRoutes"],
 			"ReactI18": ["./src/ReactI18"],
 			"store": ["./src/store"],
@@ -76,11 +74,13 @@
 	],
 	"include": [
 		"./src",
+		"./.storybook",
 		"./__mocks__",
 		"./babel.config.cjs",
 		"./jest.config.ts",
 		"./jest.setup.ts",
 		"./vite.config.ts",
+		"./vite-plugins",
 		"./commitlint.config.ts"
 	]
 }

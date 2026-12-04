@@ -3,27 +3,22 @@ import React, { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from 'react-query';
 import type { TabsProps } from 'antd';
-import {
-	Alert,
-	Button,
-	Col,
-	Collapse,
-	Flex,
-	List,
-	Modal,
-	Row,
-	Skeleton,
-	Space,
-	Tabs,
-} from 'antd';
+import { Button, Collapse, Modal, Skeleton, Tabs } from 'antd';
+import List from 'periscope/components/List/List';
+import Space from 'periscope/components/Space/Space';
+import Col from 'periscope/components/Col/Col';
+import Row from 'periscope/components/Row/Row';
+import Flex from 'periscope/components/Flex/Flex';
 import { Typography } from '@signozhq/ui/typography';
 import logEvent from 'api/common/logEvent';
-import updateCreditCardApi from 'api/v1/checkout/create';
+import { createSubscription } from 'api/generated/services/subscriptions';
 import RefreshPaymentStatus from 'components/RefreshPaymentStatus/RefreshPaymentStatus';
 import ROUTES from 'constants/routes';
 import { useNotifications } from 'hooks/useNotifications';
 import { useSafeNavigate } from 'hooks/useSafeNavigate';
-import history from 'lib/history';
+import AuthZTooltip from 'lib/authz/components/AuthZTooltip/AuthZTooltip';
+import { SubscriptionCreatePermission } from 'lib/authz/hooks/useAuthZ/permissions/subscription.permissions';
+import { navigate } from 'lib/router/navigation';
 import { CircleArrowRight } from '@signozhq/icons';
 import { useAppContext } from 'providers/App/App';
 import APIError from 'types/api/error';
@@ -44,9 +39,7 @@ import {
 import './WorkspaceLocked.styles.scss';
 
 export default function WorkspaceBlocked(): JSX.Element {
-	const { user, isFetchingActiveLicense, trialInfo, activeLicense } =
-		useAppContext();
-	const isAdmin = user.role === 'ADMIN';
+	const { isFetchingActiveLicense, trialInfo, activeLicense } = useAppContext();
 	const { notifications } = useNotifications();
 	const { safeNavigate } = useSafeNavigate();
 
@@ -79,7 +72,7 @@ export default function WorkspaceBlocked(): JSX.Element {
 				!shouldBlockWorkspace ||
 				activeLicense?.platform === LicensePlatform.SELF_HOSTED
 			) {
-				history.push(ROUTES.HOME);
+				navigate(ROUTES.HOME);
 			}
 		}
 	}, [
@@ -89,7 +82,7 @@ export default function WorkspaceBlocked(): JSX.Element {
 	]);
 
 	const { mutate: updateCreditCard, isLoading } = useMutation(
-		updateCreditCardApi,
+		createSubscription,
 		{
 			onSuccess: (data) => {
 				if (data.data?.redirectURL) {
@@ -123,7 +116,14 @@ export default function WorkspaceBlocked(): JSX.Element {
 			message: t('extendTrial'),
 			duration: 0,
 			description: (
-				<Typography>
+				<Typography
+					variant="paragraph"
+					size="base"
+					weight="regular"
+					color="inherit"
+					as="span"
+					textOverflow="wrap"
+				>
 					{t('extendTrialMsgPart1')}{' '}
 					<a href="mailto:cloud-support@signoz.io">cloud-support@signoz.io</a>{' '}
 					{t('extendTrialMsgPart2')}
@@ -168,24 +168,49 @@ export default function WorkspaceBlocked(): JSX.Element {
 							<Col span={24}>
 								<Space size="large" direction="vertical">
 									<Flex vertical>
-										<Typography.Title level={3}>
+										<Typography
+											variant="label"
+											size="large"
+											weight="bold"
+											color="inherit"
+											as="h3"
+											marginY={4}
+											textOverflow="wrap"
+										>
 											{t('enterpriseGradeObservability')}
-										</Typography.Title>
-										<Typography>{t('observabilityDescription')}</Typography>
+										</Typography>
+										<Typography
+											variant="paragraph"
+											size="base"
+											weight="regular"
+											color="inherit"
+											as="span"
+											textOverflow="wrap"
+										>
+											{t('observabilityDescription')}
+										</Typography>
 									</Flex>
 									<List
+										className="workspace-locked__list"
 										itemLayout="horizontal"
 										dataSource={enterpriseGradeValuesData}
 										renderItem={(item, index): React.ReactNode => (
-											<List.Item key={index}>
-												<List.Item.Meta avatar={<CircleArrowRight />} title={item.title} />
+											<List.Item key={index} className="workspace-locked__list-item">
+												<List.Item.Meta
+													className="workspace-locked__list-meta"
+													avatar={<CircleArrowRight />}
+													title={item.title}
+												/>
 											</List.Item>
 										)}
 									/>
 								</Space>
 							</Col>
-							{isAdmin && (
-								<Col span={24}>
+							<Col span={24}>
+								<AuthZTooltip
+									checks={[SubscriptionCreatePermission]}
+									withPortal={false}
+								>
 									<Button
 										type="primary"
 										shape="round"
@@ -195,8 +220,8 @@ export default function WorkspaceBlocked(): JSX.Element {
 									>
 										{t('continueToUpgrade')}
 									</Button>
-								</Col>
-							)}
+								</AuthZTooltip>
+							</Col>
 						</Row>
 					</Col>
 				</Row>
@@ -220,9 +245,9 @@ export default function WorkspaceBlocked(): JSX.Element {
 					>
 						{renderCustomerStories((index) => index % 2 !== 0)}
 					</Col>
-					{isAdmin && (
-						<Col span={24}>
-							<Flex justify="center">
+					<Col span={24}>
+						<Flex justify="center">
+							<AuthZTooltip checks={[SubscriptionCreatePermission]} withPortal={false}>
 								<Button
 									type="primary"
 									shape="round"
@@ -232,9 +257,9 @@ export default function WorkspaceBlocked(): JSX.Element {
 								>
 									{t('continueToUpgrade')}
 								</Button>
-							</Flex>
-						</Col>
-					)}
+							</AuthZTooltip>
+						</Flex>
+					</Col>
 				</Row>
 			),
 		},
@@ -260,7 +285,7 @@ export default function WorkspaceBlocked(): JSX.Element {
 								defaultActiveKey={['signoz-cloud-vs-community']}
 								onChange={handleCollapseChange}
 							/>
-							{isAdmin && (
+							<AuthZTooltip checks={[SubscriptionCreatePermission]} withPortal={false}>
 								<Button
 									type="primary"
 									shape="round"
@@ -270,7 +295,7 @@ export default function WorkspaceBlocked(): JSX.Element {
 								>
 									{t('continueToUpgrade')}
 								</Button>
-							)}
+							</AuthZTooltip>
 						</Space>
 					</Col>
 				</Row>
@@ -288,21 +313,19 @@ export default function WorkspaceBlocked(): JSX.Element {
 							{t('trialPlanExpired')}
 						</span>
 						<span className="workspace-locked__modal__header__actions">
-							{isAdmin && (
-								<Flex gap={8} justify="center" align="center">
-									<Button
-										className="workspace-locked__modal__header__actions__billing"
-										type="link"
-										size="small"
-										role="button"
-										onClick={(e): void => handleViewBilling(e)}
-									>
-										View Billing
-									</Button>
+							<Flex gap={8} justify="center" align="center">
+								<Button
+									className="workspace-locked__modal__header__actions__billing"
+									type="link"
+									size="small"
+									role="button"
+									onClick={(e): void => handleViewBilling(e)}
+								>
+									View Billing
+								</Button>
 
-									<RefreshPaymentStatus />
-								</Flex>
-							)}
+								<RefreshPaymentStatus withPortal={false} />
+							</Flex>
 
 							<Button
 								type="default"
@@ -331,22 +354,41 @@ export default function WorkspaceBlocked(): JSX.Element {
 							<Row justify="center" align="middle">
 								<Col>
 									<Space direction="vertical" align="center">
-										<Typography.Title level={2}>
+										<Typography
+											variant="label"
+											size="large"
+											weight="bold"
+											color="inherit"
+											as="h2"
+											marginY={4}
+											textOverflow="wrap"
+										>
 											<div className="workspace-locked__title">Upgrade to Continue</div>
-										</Typography.Title>
-										<Typography.Text className="workspace-locked__details">
-											{t('upgradeNow')}
-											<br />
-											{t('yourDataIsSafe')}{' '}
-											<span className="workspace-locked__details__highlight">
-												{getFormattedDate(trialInfo?.gracePeriodEnd || Date.now())}
-											</span>{' '}
-											{t('actNow')}
-										</Typography.Text>
+										</Typography>
+										<span className="workspace-locked__details">
+											<Typography
+												variant="paragraph"
+												size="medium"
+												weight="regular"
+												color="inherit"
+												as="span"
+												display="inline-block"
+												align="center"
+												textOverflow="wrap"
+											>
+												{t('upgradeNow')}
+												<br />
+												{t('yourDataIsSafe')}{' '}
+												<span className="workspace-locked__details__highlight">
+													{getFormattedDate(trialInfo?.gracePeriodEnd || Date.now())}
+												</span>{' '}
+												{t('actNow')}
+											</Typography>
+										</span>
 									</Space>
 								</Col>
 							</Row>
-							{!isAdmin && (
+							<Flex gap={8} vertical justify="center" align="center">
 								<Row
 									justify="center"
 									align="middle"
@@ -354,22 +396,10 @@ export default function WorkspaceBlocked(): JSX.Element {
 									gutter={[8, 8]}
 								>
 									<Col>
-										<Alert
-											message="Contact your admin to proceed with the upgrade."
-											type="info"
-										/>
-									</Col>
-								</Row>
-							)}
-							{isAdmin && (
-								<Flex gap={8} vertical justify="center" align="center">
-									<Row
-										justify="center"
-										align="middle"
-										className="workspace-locked__modal__cta"
-										gutter={[8, 8]}
-									>
-										<Col>
+										<AuthZTooltip
+											checks={[SubscriptionCreatePermission]}
+											withPortal={false}
+										>
 											<Button
 												type="primary"
 												shape="round"
@@ -379,21 +409,21 @@ export default function WorkspaceBlocked(): JSX.Element {
 											>
 												Continue my Journey
 											</Button>
-										</Col>
-										<Col>
-											<Button
-												type="default"
-												shape="round"
-												size="middle"
-												className="periscope-btn"
-												onClick={handleExtendTrial}
-											>
-												{t('needMoreTime')}
-											</Button>
-										</Col>
-									</Row>
-								</Flex>
-							)}
+										</AuthZTooltip>
+									</Col>
+									<Col>
+										<Button
+											type="default"
+											shape="round"
+											size="middle"
+											className="periscope-btn"
+											onClick={handleExtendTrial}
+										>
+											{t('needMoreTime')}
+										</Button>
+									</Col>
+								</Row>
+							</Flex>
 
 							<div className="workspace-locked__tabs">
 								<Tabs

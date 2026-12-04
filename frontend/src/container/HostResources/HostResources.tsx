@@ -11,9 +11,9 @@ import {
 	ShieldAlert,
 	SolidAlertTriangle,
 } from '@signozhq/icons';
-import { Badge } from '@signozhq/ui/badge';
+import { Badge, BadgeColorType, BadgeVariantType } from '@signozhq/ui/badge';
 import { Button } from '@signozhq/ui/button';
-import { Progress } from '@signozhq/ui/progress';
+import { Progress, ProgressColorType } from '@signozhq/ui/progress';
 import { Typography } from '@signozhq/ui/typography';
 import { Alert, Select, Space, Table, Tabs } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -32,16 +32,18 @@ import './HostResources.styles.scss';
 function getStatusColor(percent: number): {
 	statusClass: string;
 	progressColor: string;
-	badgeVariant: 'outline' | 'default';
-	badgeColor: 'forest' | 'amber' | 'cherry';
+	progressTone: ProgressColorType;
+	badgeVariant: BadgeVariantType;
+	badgeColor: BadgeColorType;
 	label: string;
 } {
 	if (percent >= 85) {
 		return {
 			statusClass: 'status-critical',
 			progressColor: '#ef4444',
-			badgeVariant: 'default',
-			badgeColor: 'cherry',
+			progressTone: 'danger',
+			badgeVariant: 'solid',
+			badgeColor: 'danger',
 			label: 'Critical',
 		};
 	}
@@ -49,16 +51,18 @@ function getStatusColor(percent: number): {
 		return {
 			statusClass: 'status-warning',
 			progressColor: '#f59e0b',
-			badgeVariant: 'outline',
-			badgeColor: 'amber',
+			progressTone: 'warning',
+			badgeVariant: 'outlined',
+			badgeColor: 'warning',
 			label: 'Warning',
 		};
 	}
 	return {
 		statusClass: 'status-normal',
 		progressColor: '#22c55e',
-		badgeVariant: 'outline',
-		badgeColor: 'forest',
+		progressTone: 'success',
+		badgeVariant: 'outlined',
+		badgeColor: 'success',
 		label: 'Optimal',
 	};
 }
@@ -176,7 +180,7 @@ export function HostResources(): JSX.Element {
 						error instanceof Error ? error.message : t('something_went_wrong')
 					}
 					action={
-						<Button size="sm" onClick={handleRefresh}>
+						<Button size="sm" variant="solid" color="primary" onClick={handleRefresh}>
 							Retry
 						</Button>
 					}
@@ -202,7 +206,16 @@ export function HostResources(): JSX.Element {
 			render: (val: string): JSX.Element => (
 				<Space>
 					<HardDrive size={14} orientation="vertical" />
-					<Typography.Text strong>{val}</Typography.Text>
+					<Typography
+						variant="label"
+						size="base"
+						weight="bold"
+						color="inherit"
+						as="span"
+						textOverflow="wrap"
+					>
+						{val}
+					</Typography>
 				</Space>
 			),
 		},
@@ -211,7 +224,16 @@ export function HostResources(): JSX.Element {
 			dataIndex: 'device',
 			key: 'device',
 			render: (val: string): JSX.Element => (
-				<Typography.Text code>{val}</Typography.Text>
+				<Typography
+					variant="code"
+					size="base"
+					weight="regular"
+					color="inherit"
+					as="span"
+					textOverflow="wrap"
+				>
+					{val}
+				</Typography>
 			),
 		},
 		{
@@ -219,7 +241,7 @@ export function HostResources(): JSX.Element {
 			dataIndex: 'fstype',
 			key: 'fstype',
 			render: (val: string): JSX.Element => (
-				<Badge color="secondary" variant="outline">
+				<Badge color="secondary" variant="outlined">
 					{val || 'local'}
 				</Badge>
 			),
@@ -255,7 +277,7 @@ export function HostResources(): JSX.Element {
 							<Progress
 								percent={percent}
 								showInfo={false}
-								strokeColor={status.progressColor}
+								color={status.progressTone}
 							/>
 						</div>
 						<span className="percent-text" style={{ color: status.progressColor }}>
@@ -287,7 +309,16 @@ export function HostResources(): JSX.Element {
 			render: (val: string): JSX.Element => (
 				<Space>
 					<Database size={14} />
-					<Typography.Text strong>{val}</Typography.Text>
+					<Typography
+						variant="label"
+						size="base"
+						weight="bold"
+						color="inherit"
+						as="span"
+						textOverflow="wrap"
+					>
+						{val}
+					</Typography>
 				</Space>
 			),
 		},
@@ -296,7 +327,7 @@ export function HostResources(): JSX.Element {
 			dataIndex: 'type',
 			key: 'type',
 			render: (val: string): JSX.Element => (
-				<Badge color="robin" variant="outline">
+				<Badge color="info" variant="outlined">
 					{val}
 				</Badge>
 			),
@@ -306,7 +337,16 @@ export function HostResources(): JSX.Element {
 			dataIndex: 'path',
 			key: 'path',
 			render: (val: string): JSX.Element => (
-				<Typography.Text code>{val || '-'}</Typography.Text>
+				<Typography
+					variant="code"
+					size="base"
+					weight="regular"
+					color="inherit"
+					as="span"
+					textOverflow="wrap"
+				>
+					{val || '-'}
+				</Typography>
 			),
 		},
 		{
@@ -341,7 +381,16 @@ export function HostResources(): JSX.Element {
 			render: (val: string): JSX.Element => (
 				<Space>
 					<Server size={14} />
-					<Typography.Text strong>{val || 'unknown'}</Typography.Text>
+					<Typography
+						variant="label"
+						size="base"
+						weight="bold"
+						color="inherit"
+						as="span"
+						textOverflow="wrap"
+					>
+						{val || 'unknown'}
+					</Typography>
 				</Space>
 			),
 		},
@@ -351,8 +400,8 @@ export function HostResources(): JSX.Element {
 			key: 'status',
 			render: (status: string): JSX.Element => (
 				<Badge
-					color={status === 'active' ? 'forest' : 'secondary'}
-					variant="outline"
+					color={status === 'active' ? 'success' : 'secondary'}
+					variant="outlined"
 				>
 					{status ? status.toUpperCase() : 'UNKNOWN'}
 				</Badge>
@@ -368,11 +417,7 @@ export function HostResources(): JSX.Element {
 				return (
 					<div className="storage-table-progress">
 						<div className="progress-bar-wrap">
-							<Progress
-								percent={pct}
-								showInfo={false}
-								strokeColor={status.progressColor}
-							/>
+							<Progress percent={pct} showInfo={false} color={status.progressTone} />
 						</div>
 						<span className="percent-text" style={{ color: status.progressColor }}>
 							{pct.toFixed(1)}%
@@ -391,11 +436,7 @@ export function HostResources(): JSX.Element {
 				return (
 					<div className="storage-table-progress">
 						<div className="progress-bar-wrap">
-							<Progress
-								percent={pct}
-								showInfo={false}
-								strokeColor={status.progressColor}
-							/>
+							<Progress percent={pct} showInfo={false} color={status.progressTone} />
 						</div>
 						<span className="percent-text" style={{ color: status.progressColor }}>
 							{pct.toFixed(1)}%
@@ -414,11 +455,7 @@ export function HostResources(): JSX.Element {
 				return (
 					<div className="storage-table-progress">
 						<div className="progress-bar-wrap">
-							<Progress
-								percent={pct}
-								showInfo={false}
-								strokeColor={status.progressColor}
-							/>
+							<Progress percent={pct} showInfo={false} color={status.progressTone} />
 						</div>
 						<span className="percent-text" style={{ color: status.progressColor }}>
 							{pct.toFixed(1)}%
@@ -472,8 +509,10 @@ export function HostResources(): JSX.Element {
 					<Button
 						size="sm"
 						variant="outlined"
+						color="secondary"
 						onClick={handleRefresh}
 						disabled={isRefetching}
+						disabledTooltip="Refreshing metrics"
 					>
 						<RotateCw
 							size={14}
@@ -515,7 +554,7 @@ export function HostResources(): JSX.Element {
 						<Progress
 							percent={storagePercent}
 							showInfo={false}
-							strokeColor={storageStatus.progressColor}
+							color={storageStatus.progressTone}
 						/>
 					</div>
 
@@ -566,7 +605,7 @@ export function HostResources(): JSX.Element {
 						<Progress
 							percent={cpuPercent}
 							showInfo={false}
-							strokeColor={cpuStatus.progressColor}
+							color={cpuStatus.progressTone}
 						/>
 					</div>
 
@@ -618,7 +657,7 @@ export function HostResources(): JSX.Element {
 						<Progress
 							percent={memPercent}
 							showInfo={false}
-							strokeColor={memStatus.progressColor}
+							color={memStatus.progressTone}
 						/>
 					</div>
 
@@ -653,7 +692,7 @@ export function HostResources(): JSX.Element {
 							</div>
 							<div className="card-title">Host Information</div>
 						</div>
-						<Badge color="forest" variant="outline">
+						<Badge color="success" variant="outlined">
 							Online
 						</Badge>
 					</div>
@@ -668,7 +707,7 @@ export function HostResources(): JSX.Element {
 					</div>
 
 					<div className="card-progress" style={{ visibility: 'hidden' }}>
-						<Progress percent={100} showInfo={false} />
+						<Progress percent={100} showInfo={false} color="primary" />
 					</div>
 
 					<div className="card-footer-stats">
@@ -800,8 +839,7 @@ export function HostResources(): JSX.Element {
 																<Progress
 																	percent={core.usage}
 																	showInfo={false}
-																	strokeColor={status.progressColor}
-																	size="small"
+																	color={status.progressTone}
 																/>
 															</div>
 														);

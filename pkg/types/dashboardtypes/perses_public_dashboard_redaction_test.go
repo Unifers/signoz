@@ -12,7 +12,7 @@ import (
 )
 
 func TestRedactLeafQuery(t *testing.T) {
-	t.Run("builder query drops filter, having, limit and keeps display fields", func(t *testing.T) {
+	t.Run("builder query drops filter, having, limit and keeps display fields and order", func(t *testing.T) {
 		input := qb.QueryBuilderQuery[qb.MetricAggregation]{
 			Name:         "A",
 			Signal:       telemetrytypes.SignalMetrics,
@@ -24,6 +24,7 @@ func TestRedactLeafQuery(t *testing.T) {
 			Filter:       &qb.Filter{Expression: "service.name = 'checkout'"},
 			Having:       &qb.Having{},
 			Limit:        100,
+			Order:        []qb.OrderBy{{Direction: qb.OrderDirectionAsc}},
 		}
 
 		redacted, ok := redactLeafQuery(input).(qb.QueryBuilderQuery[qb.MetricAggregation])
@@ -43,6 +44,7 @@ func TestRedactLeafQuery(t *testing.T) {
 		require.Len(t, redacted.Aggregations, 1)
 		assert.Equal(t, "system_cpu_usage", redacted.Aggregations[0].MetricName)
 		assert.Len(t, redacted.GroupBy, 1)
+		assert.Equal(t, input.Order, redacted.Order)
 	})
 
 	t.Run("promql query drops the raw query, step and disabled", func(t *testing.T) {
@@ -75,13 +77,15 @@ func TestRedactLeafQuery(t *testing.T) {
 		assert.Equal(t, "logs", redacted.Legend)
 	})
 
-	t.Run("formula keeps its expression but drops limit and having", func(t *testing.T) {
+	t.Run("formula keeps its expression and order but drops limit and having", func(t *testing.T) {
+		order := []qb.OrderBy{{Direction: qb.OrderDirectionAsc}}
 		redacted, ok := redactLeafQuery(qb.QueryBuilderFormula{
 			Name:       "F1",
 			Expression: "A / B",
 			Legend:     "ratio",
 			Limit:      50,
 			Having:     &qb.Having{},
+			Order:      order,
 		}).(qb.QueryBuilderFormula)
 		require.True(t, ok)
 
@@ -90,6 +94,7 @@ func TestRedactLeafQuery(t *testing.T) {
 		assert.Equal(t, "ratio", redacted.Legend)
 		assert.Zero(t, redacted.Limit)
 		assert.Nil(t, redacted.Having)
+		assert.Equal(t, order, redacted.Order)
 	})
 
 	t.Run("trace operator drops filter but keeps expression and aggregations", func(t *testing.T) {
@@ -131,6 +136,19 @@ func TestRedactQueryPluginWrappers(t *testing.T) {
 		require.True(t, ok)
 		assert.Nil(t, builder.Filter)
 		assert.Equal(t, "A", builder.Name)
+	})
+
+	t.Run("AI builder plugin pointer is redacted and stays a pointer", func(t *testing.T) {
+		plugin := &AIBuilderQuerySpec{
+			Name:   "A",
+			Filter: &qb.Filter{Expression: "body contains 'secret'"},
+		}
+
+		result, ok := redactQuery(plugin).(*AIBuilderQuerySpec)
+		require.True(t, ok)
+
+		assert.Nil(t, result.Filter)
+		assert.Equal(t, "A", result.Name)
 	})
 
 	t.Run("composite plugin redacts every sub-query envelope", func(t *testing.T) {
@@ -228,7 +246,7 @@ func TestRedactVariableQueries(t *testing.T) {
 
 	t.Run("leaves non-query variables untouched", func(t *testing.T) {
 		spec := DashboardSpec{Variables: []Variable{
-			{Kind: variable.KindList, Spec: &ListVariableSpec{Name: "signal", Plugin: VariablePlugin{Kind: VariableKindDynamic, Spec: &DynamicVariableSpec{Name: "service.name", Signal: telemetrytypes.SignalTraces}}}},
+			{Kind: variable.KindList, Spec: &ListVariableSpec{Name: "signal", Plugin: VariablePlugin{Kind: VariableKindDynamic, Spec: &DynamicVariableSpec{Name: "service.name", Signal: DynamicVariableSignalTraces}}}},
 			{Kind: variable.KindList, Spec: &ListVariableSpec{Name: "env", Plugin: VariablePlugin{Kind: VariableKindCustom, Spec: &CustomVariableSpec{CustomValue: "prod,staging"}}}},
 		}}
 

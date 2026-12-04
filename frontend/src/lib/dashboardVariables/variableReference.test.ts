@@ -1,8 +1,10 @@
+import { initialQueryBuilderFormValues } from 'constants/queryBuilder';
 import { IBuilderQuery, Query } from 'types/api/queryBuilder/queryBuilderData';
 import { EQueryType } from 'types/common/dashboard';
 
 import {
 	buildVariableReferencePattern,
+	containsAnyVariableReference,
 	extractQueryTextStrings,
 	getVariableReferencesInQuery,
 	textContainsVariableReference,
@@ -158,6 +160,37 @@ describe('extractQueryTextStrings', () => {
 
 		const texts = extractQueryTextStrings(query);
 		expect(texts).toStrictEqual(['env = $deployment_environment']);
+	});
+
+	it('extracts from the AI slot, not builder, for an AI query', () => {
+		const query: Query = {
+			...baseQuery,
+			queryType: EQueryType.AI_QUERY_BUILDER,
+			builder: {
+				queryData: [
+					{
+						...initialQueryBuilderFormValues,
+						filter: { expression: 'env = $ignored' },
+					},
+				],
+				queryFormulas: [],
+				queryTraceOperator: [],
+			},
+			builder_ai_query: {
+				queryData: [
+					{
+						...initialQueryBuilderFormValues,
+						filter: { expression: 'service.name = $service' },
+					},
+				],
+				queryFormulas: [],
+				queryTraceOperator: [],
+			},
+		};
+
+		expect(extractQueryTextStrings(query)).toStrictEqual([
+			'service.name = $service',
+		]);
 	});
 
 	it('skips non-string filter values', () => {
@@ -446,5 +479,27 @@ describe('getVariableReferencesInQuery', () => {
 		};
 
 		expect(getVariableReferencesInQuery(query, [])).toStrictEqual([]);
+	});
+});
+
+describe('containsAnyVariableReference', () => {
+	it.each([
+		['SELECT count() FROM t WHERE service = $service.name', true],
+		['up{env="$deployment_environment"}', true],
+		['{{.service_name}}', true],
+		['{{ service_name }}', true],
+		['[[service_name]]', true],
+		['$_private', true],
+	])('detects a reference in %p', (text, expected) => {
+		expect(containsAnyVariableReference(text)).toBe(expected);
+	});
+
+	it.each([
+		['SELECT count() FROM t WHERE x = 1', false],
+		['rate(http_requests[$__interval])', false],
+		['SELECT $1 FROM t', false],
+		['', false],
+	])('does not falsely match %p', (text, expected) => {
+		expect(containsAnyVariableReference(text)).toBe(expected);
 	});
 });

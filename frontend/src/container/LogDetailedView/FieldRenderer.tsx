@@ -1,5 +1,5 @@
 import { Divider } from '@signozhq/ui/divider';
-import { TooltipSimple } from '@signozhq/ui/tooltip';
+import { Tooltip } from '@signozhq/ui/tooltip';
 import { Typography } from '@signozhq/ui/typography';
 
 import { TagContainer, TagLabel, TagValue } from './FieldRenderer.styles';
@@ -8,10 +8,6 @@ import { getFieldAttributes } from './utils';
 
 import './FieldRenderer.styles.scss';
 
-const TOOLTIP_CONTENT_PROPS = {
-	className: 'field-renderer-tooltip-content',
-};
-
 function FieldRenderer({ field }: FieldRendererProps): JSX.Element {
 	const { dataType, newField, logType } = getFieldAttributes(field);
 
@@ -19,28 +15,30 @@ function FieldRenderer({ field }: FieldRendererProps): JSX.Element {
 		<span className="field-renderer-container">
 			{dataType && newField && logType ? (
 				<>
-					<TooltipSimple
-						title={newField}
-						side="left"
-						tooltipContentProps={TOOLTIP_CONTENT_PROPS}
-						arrow
-					>
-						<Typography.Text truncate={1} className="label">
+					<Tooltip title={newField} side="left">
+						<Typography
+							variant="code"
+							size="base"
+							weight="regular"
+							color="primary"
+							as="p"
+							textOverflow="ellipsis"
+						>
 							{newField}{' '}
-						</Typography.Text>
-					</TooltipSimple>
+						</Typography>
+					</Tooltip>
 
 					<div className="tags">
 						<TagContainer>
 							<TagLabel>
 								type
-								<Divider type="vertical" />{' '}
+								<Divider orientation="vertical" />{' '}
 							</TagLabel>
 							<TagValue>{logType}</TagValue>
 						</TagContainer>
 						<TagContainer>
 							<TagLabel>
-								data type <Divider type="vertical" />{' '}
+								data type <Divider orientation="vertical" />{' '}
 							</TagLabel>
 							<TagValue>{dataType}</TagValue>
 						</TagContainer>

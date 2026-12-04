@@ -1,0 +1,59 @@
+.layout {
+	display: flex;
+	align-items: stretch;
+	width: 100%;
+	flex: 1;
+	min-height: 0;
+}
+
+.main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	// Deepest layer — the results canvas, so the lighter header zone and the
+	// row cards read with clear contrast (matches the design's list surface).
+	background: var(--l1-background);
+}
+
+.mainScroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.emptyWrap {
+	padding: 24px;
+}
+
+.viewContent {
+	width: 100%;
+
+	:global(.ant-table-wrapper) :global(.ant-table-cell) {
+		padding: 0 !important;
+		border: none !important;
+		background: var(--l1-background) !important;
+	}
+
+	:global(.ant-pagination-item) {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+	}
+
+	:global(.ant-pagination-item) > a {
+		color: var(--l2-foreground);
+		font-size: var(--paragraph-base-400-font-size);
+		line-height: 20px;
+	}
+
+	:global(.ant-pagination-item-active) {
+		background-color: var(--primary-background);
+	}
+
+	:global(.ant-pagination-item-active) > a {
+		color: var(--foreground) !important;
+		font-weight: var(--label-base-500-font-weight);
+	}
+}

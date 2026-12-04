@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Button, Form, Space, Tooltip } from 'antd';
-import { DropdownMenuSimple, type MenuItem } from '@signozhq/ui/dropdown-menu';
+import { Button, Form, Tooltip } from 'antd';
+import Space from 'periscope/components/Space/Space';
+import { Dropdown, type DropdownItemType } from '@signozhq/ui/dropdown';
 import { Divider } from '@signozhq/ui/divider';
 import { Switch } from '@signozhq/ui/switch';
+import { TelemetrytypesFieldContextDTO } from 'api/generated/services/sigNoz.schemas';
 import cx from 'classnames';
 import { FilterSelect } from 'components/CeleryOverview/CeleryOverviewConfigOptions/CeleryOverviewConfigOptions';
 import { QueryParams } from 'constants/query';
@@ -38,19 +40,18 @@ function FunnelStep({
 	const [isAddDetailsModalOpen, setIsAddDetailsModalOpen] =
 		useState<boolean>(false);
 
-	const latencyPointerItems: MenuItem[] = [
+	const latencyPointerItems: DropdownItemType[] = [
 		{
 			type: 'radio-group',
+			name: 'latency-pointer',
 			value: stepData.latency_pointer,
 			onChange: (value): void =>
 				onStepChange(index, {
 					latency_pointer: value as FunnelStepData['latency_pointer'],
 				}),
-			children: LatencyPointers.map((option) => ({
-				type: 'radio',
-				key: option.value,
-				label: option.key,
+			items: LatencyPointers.map((option) => ({
 				value: option.value,
+				label: option.key,
 			})),
 		},
 	];
@@ -81,6 +82,7 @@ function FunnelStep({
 
 	return (
 		<div
+			data-testid={`funnel-step-${index}`}
 			className={cx('funnel-step', {
 				'funnel-step--readonly': !hasEditPermission,
 			})}
@@ -122,7 +124,7 @@ function FunnelStep({
 							/>
 						</Tooltip>
 
-						<Divider type="vertical" />
+						<Divider orientation="vertical" />
 						<FunnelStepPopover
 							isPopoverOpen={isPopoverOpen}
 							setIsPopoverOpen={setIsPopoverOpen}
@@ -141,12 +143,16 @@ function FunnelStep({
 				<div className="funnel-step__content">
 					<div className="filters">
 						<div className="filters__service-and-span">
-							<div className="service">
+							<div
+								className="service"
+								data-testid={`funnel-step-service-select-${index}`}
+							>
 								<Form.Item name={['steps', stepData.id, 'service_name']}>
 									<FilterSelect
 										placeholder="Select Service"
 										queryParam={QueryParams.service}
-										filterType="serviceName"
+										filterType="service.name"
+										fieldContext={TelemetrytypesFieldContextDTO.resource}
 										shouldSetQueryParams={false}
 										values={stepData.service_name}
 										isMultiple={false}
@@ -160,12 +166,13 @@ function FunnelStep({
 									/>
 								</Form.Item>
 							</div>
-							<div className="span">
+							<div className="span" data-testid={`funnel-step-span-select-${index}`}>
 								<Form.Item name={['steps', stepData.id, 'span_name']}>
 									<FilterSelect
 										placeholder="Select Span name"
 										queryParam={QueryParams.spanName}
 										filterType="name"
+										fieldContext={TelemetrytypesFieldContextDTO.span}
 										shouldSetQueryParams={false}
 										values={stepData.span_name}
 										isMultiple={false}
@@ -200,7 +207,10 @@ function FunnelStep({
 				<div className="funnel-step__footer">
 					<div className="error">
 						<Switch
-							className="error__switch"
+							color="primary"
+							testId={`funnel-step-errors-switch-${index}`}
+							textPlacement="right"
+							disabledTooltip="You need edit permissions to change this step"
 							value={stepData.has_errors}
 							disabled={!hasEditPermission}
 							onChange={(): void =>
@@ -212,8 +222,16 @@ function FunnelStep({
 					<div className="latency-pointer">
 						<div className="latency-pointer__label">Latency pointer</div>
 						{hasEditPermission ? (
-							<DropdownMenuSimple menu={{ items: latencyPointerItems }}>
-								<Space>
+							<Dropdown
+								items={latencyPointerItems}
+								nativeButton={false}
+								align="end"
+								side="bottom"
+							>
+								<Space
+									className="latency-pointer__trigger"
+									data-testid={`funnel-step-latency-pointer-${index}`}
+								>
 									{
 										LatencyPointers.find(
 											(option) => option.value === stepData.latency_pointer,
@@ -221,9 +239,9 @@ function FunnelStep({
 									}
 									<ChevronDown size={14} color="var(--bg-vanilla-400)" />
 								</Space>
-							</DropdownMenuSimple>
+							</Dropdown>
 						) : (
-							<Space>
+							<Space className="latency-pointer__trigger">
 								{
 									LatencyPointers.find(
 										(option) => option.value === stepData.latency_pointer,

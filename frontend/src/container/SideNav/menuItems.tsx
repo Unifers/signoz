@@ -1,4 +1,8 @@
-import { MenuProps } from 'antd';
+import type { MouseEvent } from 'react';
+import type {
+	DropdownActionItemType,
+	DropdownItemType,
+} from '@signozhq/ui/dropdown';
 import ROUTES from 'constants/routes';
 import {
 	ArrowUpRight,
@@ -10,14 +14,12 @@ import {
 	Bug,
 	Building2,
 	ChartArea,
-	Cloudy,
 	DraftingCompass,
-	FileKey2,
+	FileClock,
 	Github,
 	HardDrive,
 	Home,
 	Keyboard,
-	Layers2,
 	LayoutGrid,
 	ListMinus,
 	LogOut,
@@ -33,48 +35,28 @@ import {
 	Sparkles,
 	Unplug,
 	User,
-	UserPlus,
 	Users,
 	Binoculars,
+	Brain,
 } from '@signozhq/icons';
 
-import {
-	SecondaryMenuItemKey,
-	SettingsNavSection,
-	SidebarItem,
-} from './sideNav.types';
-import { Style } from '@signozhq/design-tokens';
+import { SettingsNavSection, SidebarItem } from './sideNav.types';
 import Noz from 'components/Noz/Noz';
 import { NOZ_TOOLTIP_TITLE } from 'components/Noz/Noz.constants';
-
-export const getStartedMenuItem = {
-	key: ROUTES.GET_STARTED_WITH_CLOUD,
-	label: 'Get Started',
-	icon: <Rocket size={16} style={{ transform: 'rotate(45deg)' }} />,
-};
-
-export const homeMenuItem = {
-	key: ROUTES.HOME,
-	label: 'Home',
-	icon: <Home size={16} />,
-};
-
-export const inviteMemberMenuItem = {
-	key: `${ROUTES.MEMBERS_SETTINGS}?invite=true`,
-	label: 'Invite Team Member',
-	icon: <UserPlus size={16} />,
-};
-
-export const manageLicenseMenuItem = {
-	key: ROUTES.LIST_LICENSES,
-	label: 'Manage Licenses',
-	icon: <FileKey2 size={16} />,
-};
 
 export const helpSupportMenuItem = {
 	key: ROUTES.SUPPORT,
 	label: 'Help & Support',
 	icon: <MessageSquareText size={16} />,
+};
+
+export const auditLogsMenuItem = {
+	key: ROUTES.AUDIT_LOGS,
+	label: 'Audit Logs',
+	icon: <FileClock size={16} />,
+	isEnabled: true,
+	isBeta: true,
+	itemKey: 'audit-logs',
 };
 
 // The AI Assistant route is parameterized as `/ai-assistant/:conversationId`.
@@ -91,132 +73,9 @@ export const aiAssistantMenuItem = {
 	label: 'Noz',
 	icon: <Noz size={16} />,
 	itemKey: 'ai-assistant',
-	isEarlyAccess: true,
+	isBeta: true,
 	tooltip: NOZ_TOOLTIP_TITLE,
 };
-
-export const shortcutMenuItem = {
-	key: ROUTES.SHORTCUTS,
-	label: 'Keyboard Shortcuts',
-	icon: <Layers2 size={16} />,
-};
-
-export const slackSupportMenuItem = {
-	key: SecondaryMenuItemKey.Slack,
-	label: 'Slack Support',
-	icon: <Slack size={16} />,
-};
-
-export const trySignozCloudMenuItem: SidebarItem = {
-	key: 'trySignozCloud',
-	label: 'Try Signoz Cloud',
-	icon: <Cloudy size={16} />,
-};
-
-const menuItems: SidebarItem[] = [
-	{
-		key: ROUTES.HOME,
-		label: 'Home',
-		icon: <Home size={16} />,
-		itemKey: 'home',
-	},
-	{
-		key: ROUTES.APPLICATION,
-		label: 'Services',
-		icon: <HardDrive size={16} />,
-		itemKey: 'services',
-	},
-
-	{
-		key: ROUTES.LOGS,
-		label: 'Logs',
-		icon: <ScrollText size={16} />,
-		itemKey: 'logs',
-	},
-	{
-		key: ROUTES.METRICS_EXPLORER,
-		label: 'Metrics',
-		icon: <BarChart size={16} />,
-		isNew: false,
-		itemKey: 'metrics',
-	},
-	{
-		key: ROUTES.INFRASTRUCTURE_MONITORING_HOSTS,
-		label: 'Infra Monitoring',
-		icon: <Boxes size={16} />,
-		itemKey: 'infrastructure',
-	},
-	{
-		key: ROUTES.ALL_DASHBOARD,
-		label: 'Dashboards',
-		icon: <LayoutGrid size={16} />,
-		itemKey: 'dashboards',
-	},
-	{
-		key: ROUTES.MESSAGING_QUEUES_OVERVIEW,
-		label: 'Messaging Queues',
-		icon: <ListMinus size={16} />,
-		itemKey: 'messaging-queues',
-	},
-	{
-		key: ROUTES.API_MONITORING,
-		label: 'External APIs',
-		icon: <Binoculars size={16} />,
-		isNew: true,
-		itemKey: 'external-apis',
-	},
-	{
-		key: ROUTES.EXTERNAL_API_BOARD,
-		label: 'External API Board',
-		icon: <Binoculars size={16} />,
-		isNew: false,
-		itemKey: 'external-api-board',
-	},
-	{
-		key: ROUTES.RECEIVED_API_BOARD,
-		label: 'Received API Board',
-		icon: <Route size={16} />,
-		isNew: true,
-		itemKey: 'received-api-board',
-	},
-	{
-		key: ROUTES.LIST_ALL_ALERT,
-		label: 'Alerts',
-		icon: <BellDot size={16} />,
-		itemKey: 'alerts',
-	},
-	{
-		key: ROUTES.INTEGRATIONS,
-		label: 'Integrations',
-		icon: <Unplug size={16} />,
-		itemKey: 'integrations',
-	},
-	{
-		key: ROUTES.ALL_ERROR,
-		label: 'Exceptions',
-		icon: <Bug size={16} />,
-		itemKey: 'exceptions',
-	},
-	{
-		key: ROUTES.SERVICE_MAP,
-		label: 'Service Map',
-		icon: <Route size={16} />,
-		isBeta: true,
-		itemKey: 'service-map',
-	},
-	{
-		key: ROUTES.BILLING,
-		label: 'Billing',
-		icon: <Receipt size={16} />,
-		itemKey: 'billing',
-	},
-	{
-		key: ROUTES.SETTINGS,
-		label: 'Settings',
-		icon: <Settings size={16} />,
-		itemKey: 'settings',
-	},
-];
 
 export const primaryMenuItems: SidebarItem[] = [
 	{
@@ -298,7 +157,6 @@ export const defaultMoreMenuItems: SidebarItem[] = [
 		key: ROUTES.API_MONITORING,
 		label: 'External APIs',
 		icon: <Binoculars size={16} />,
-		isNew: true,
 		isEnabled: true,
 		itemKey: 'external-apis',
 	},
@@ -317,6 +175,14 @@ export const defaultMoreMenuItems: SidebarItem[] = [
 		isNew: true,
 		isEnabled: true,
 		itemKey: 'received-api-board',
+	},
+	{
+		key: ROUTES.AI_OBSERVABILITY_OVERVIEW,
+		label: 'AI Observability',
+		icon: <Brain size={16} />,
+		isBeta: true,
+		isEnabled: true,
+		itemKey: 'ai-observability',
 	},
 	{
 		key: ROUTES.METER,
@@ -360,14 +226,6 @@ export const settingsNavSections: SettingsNavSection[] = [
 				icon: <User size={16} />,
 				isEnabled: true,
 				itemKey: 'account',
-			},
-			// TODO(@SigNoz/pulse-frontend): https://github.com/SigNoz/engineering-pod/issues/5323
-			{
-				key: ROUTES.ALL_CHANNELS,
-				label: 'Notification Channels',
-				icon: <FileKey2 size={16} />,
-				isEnabled: true,
-				itemKey: 'notification-channels',
 			},
 			{
 				key: ROUTES.BILLING,
@@ -524,11 +382,30 @@ export const helpSupportDropdownMenuItems: SidebarItem[] = [
 	},
 ];
 
+export type UserSettingsMenuKey =
+	| 'workspace'
+	| 'account'
+	| 'license'
+	| 'keyboard-shortcuts'
+	| 'logout';
+
+export const USER_SETTINGS_MENU_LABELS: Record<UserSettingsMenuKey, string> = {
+	workspace: 'Workspace Settings',
+	account: 'Account Settings',
+	license: 'Manage License',
+	'keyboard-shortcuts': 'Keyboard Shortcuts',
+	logout: 'Sign out',
+};
+
+export const WORKSPACE_LOCKED_TOOLTIP =
+	'Unavailable while the workspace is locked';
+
 export interface UserSettingsMenuItemsParams {
 	userEmail: string;
 	isWorkspaceBlocked: boolean;
 	isEnterpriseSelfHostedUser: boolean;
 	isCommunityEnterpriseUser: boolean;
+	onSelect: (key: UserSettingsMenuKey, event: MouseEvent) => void;
 }
 
 export const getUserSettingsDropdownMenuItems = ({
@@ -536,69 +413,80 @@ export const getUserSettingsDropdownMenuItems = ({
 	isWorkspaceBlocked,
 	isEnterpriseSelfHostedUser,
 	isCommunityEnterpriseUser,
-}: UserSettingsMenuItemsParams): MenuProps['items'] =>
-	[
+	onSelect,
+}: UserSettingsMenuItemsParams): DropdownItemType[] => {
+	const settingsRows: DropdownActionItemType[] = [
 		{
-			key: 'label',
+			type: 'item',
+			value: 'workspace',
+			label: USER_SETTINGS_MENU_LABELS.workspace,
+			prefix: <Building2 size={14} color="var(--l1-foreground)" />,
+			testId: 'workspace-settings-nav-item',
+			disabled: isWorkspaceBlocked,
+			disabledTooltip: WORKSPACE_LOCKED_TOOLTIP,
+			onClick: (event): void => onSelect('workspace', event),
+		},
+		{
+			type: 'item',
+			value: 'account',
+			label: USER_SETTINGS_MENU_LABELS.account,
+			prefix: <User size={14} color="var(--l1-foreground)" />,
+			testId: 'account-settings-nav-item',
+			onClick: (event): void => onSelect('account', event),
+		},
+	];
+
+	if (isEnterpriseSelfHostedUser || isCommunityEnterpriseUser) {
+		settingsRows.push({
+			type: 'item',
+			value: 'license',
+			label: USER_SETTINGS_MENU_LABELS.license,
+			prefix: <Shield size={14} color="var(--l1-foreground)" />,
+			testId: 'manage-license-nav-item',
+			onClick: (event): void => onSelect('license', event),
+		});
+	}
+
+	settingsRows.push({
+		type: 'item',
+		value: 'keyboard-shortcuts',
+		label: USER_SETTINGS_MENU_LABELS['keyboard-shortcuts'],
+		prefix: <Keyboard size={14} color="var(--l1-foreground)" />,
+		testId: 'keyboard-shortcuts-nav-item',
+		onClick: (event): void => onSelect('keyboard-shortcuts', event),
+	});
+
+	return [
+		{
+			type: 'group',
+			value: 'logged-in-as',
 			label: (
 				<div className="user-settings-dropdown-logged-in-section">
 					<span className="user-settings-dropdown-label-text">LOGGED IN AS</span>
 					<span className="user-settings-dropdown-label-email">{userEmail}</span>
 				</div>
 			),
-			disabled: true,
-			dataTestId: 'logged-in-as-nav-item',
+			testId: 'logged-in-as-nav-item',
+			items: settingsRows,
 		},
-		{ type: 'divider' as const },
+		{ type: 'separator', value: 'before-logout' },
 		{
-			key: 'workspace',
-			label: 'Workspace Settings',
-			icon: <Building2 size={14} color={Style.L1_FOREGROUND} />,
-			disabled: isWorkspaceBlocked,
-			dataTestId: 'workspace-settings-nav-item',
+			type: 'item',
+			value: 'logout',
+			label: USER_SETTINGS_MENU_LABELS.logout,
+			prefix: <LogOut size={14} />,
+			testId: 'logout-nav-item',
+			danger: true,
+			onClick: (event): void => onSelect('logout', event),
 		},
-		{
-			key: 'account',
-			label: 'Account Settings',
-			icon: <User size={14} color={Style.L1_FOREGROUND} />,
-			dataTestId: 'account-settings-nav-item',
-		},
-		...(isEnterpriseSelfHostedUser || isCommunityEnterpriseUser
-			? [
-					{
-						key: 'license',
-						label: 'Manage License',
-						icon: <Shield size={14} color={Style.L1_FOREGROUND} />,
-						dataTestId: 'manage-license-nav-item',
-					},
-				]
-			: []),
-		{
-			key: 'keyboard-shortcuts',
-			label: 'Keyboard Shortcuts',
-			icon: <Keyboard size={14} color={Style.L1_FOREGROUND} />,
-			dataTestId: 'keyboard-shortcuts-nav-item',
-		},
-		{ type: 'divider' as const },
-		{
-			key: 'logout',
-			label: (
-				<span className="user-settings-dropdown-logout-section">Sign out</span>
-			),
-			icon: (
-				<LogOut
-					size={14}
-					className="user-settings-dropdown-logout-section"
-					color={Style.DANGER_BACKGROUND}
-				/>
-			),
-			dataTestId: 'logout-nav-item',
-		},
-	].filter(Boolean);
+	];
+};
 
-/** Mapping of some newly added routes and their corresponding active sidebar menu key */
+/** Mapping of some newly added routes and their corresponding active sidebar menu key
+    This is used to highlight the correct menu item when the user navigates to a new route
+**/
 export const NEW_ROUTES_MENU_ITEM_KEY_MAP: Record<string, string> = {
-	[ROUTES.TRACE]: ROUTES.TRACES_EXPLORER,
+	[ROUTES.TRACE_BASE]: ROUTES.TRACES_EXPLORER,
 	[ROUTES.TRACE_EXPLORER]: ROUTES.TRACES_EXPLORER,
 	[ROUTES.LOGS_BASE]: ROUTES.LOGS_EXPLORER,
 	[ROUTES.METRICS_EXPLORER_BASE]: ROUTES.METRICS_EXPLORER,
@@ -606,10 +494,9 @@ export const NEW_ROUTES_MENU_ITEM_KEY_MAP: Record<string, string> = {
 		ROUTES.INFRASTRUCTURE_MONITORING_HOSTS,
 	[ROUTES.API_MONITORING_BASE]: ROUTES.API_MONITORING,
 	[ROUTES.MESSAGING_QUEUES_BASE]: ROUTES.MESSAGING_QUEUES_OVERVIEW,
+	[ROUTES.AI_OBSERVABILITY_BASE]: ROUTES.AI_OBSERVABILITY_OVERVIEW,
 	// `getActiveMenuKeyFromPath` strips the URL down to its first segment;
 	// `/ai-assistant/<id>` reduces to `/ai-assistant`, which we point back
 	// to the AI Assistant menu item's concrete key.
-	'/ai-assistant': AI_ASSISTANT_NAV_KEY,
+	[ROUTES.AI_ASSISTANT_BASE]: AI_ASSISTANT_NAV_KEY,
 };
-
-export default menuItems;

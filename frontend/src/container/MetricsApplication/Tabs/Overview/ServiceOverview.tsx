@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
-import { useParams } from 'react-router-dom';
-import { ENTITY_VERSION_V4 } from 'constants/app';
+import { useAppParams } from 'lib/router/useAppParams';
 import { FeatureKeys } from 'constants/features';
 import { PANEL_TYPES } from 'constants/queryBuilder';
-import Graph from 'container/GridCardLayout/GridCard';
+import Graph from 'container/WidgetCard/Card';
 import {
 	GraphTitle,
 	SERVICE_CHART_ID,
@@ -13,14 +12,16 @@ import { getWidgetQueryBuilder } from 'container/MetricsApplication/MetricsAppli
 import { latency } from 'container/MetricsApplication/MetricsPageQueries/OverviewQueries';
 import { Card, GraphContainer } from 'container/MetricsApplication/styles';
 import useResourceAttribute from 'hooks/useResourceAttribute';
-import { resourceAttributesToTagFilterItems } from 'hooks/useResourceAttribute/utils';
+import {
+	resourceAttributesToTagFilterItems,
+	resourceAttributesToTracesFilterItems,
+} from 'hooks/useResourceAttribute/utils';
 import { useSafeNavigate } from 'hooks/useSafeNavigate';
 import { OnClickPluginOpts } from 'lib/uPlotLib/plugins/onClickPlugin';
 import { useAppContext } from 'providers/App/App';
 import { EQueryType } from 'types/common/dashboard';
 import { v4 as uuid } from 'uuid';
 
-import { IServiceName } from '../types';
 import {
 	handleNonInQueryRange,
 	onViewTracePopupClick,
@@ -38,8 +39,8 @@ function ServiceOverview({
 	topLevelOperationsIsLoading,
 	stepInterval,
 }: ServiceOverviewProps): JSX.Element {
-	const { servicename: encodedServiceName } = useParams<IServiceName>();
-	const servicename = decodeURIComponent(encodedServiceName);
+	const { servicename: encodedServiceName } = useAppParams<'servicename'>();
+	const servicename = decodeURIComponent(encodedServiceName || '');
 
 	const { featureFlags } = useAppContext();
 	const isSpanMetricEnable =
@@ -50,15 +51,11 @@ function ServiceOverview({
 
 	const tagFilterItems = useMemo(
 		() =>
-			handleNonInQueryRange(
-				resourceAttributesToTagFilterItems(queries, !isSpanMetricEnable),
-			) || [],
+			isSpanMetricEnable
+				? handleNonInQueryRange(resourceAttributesToTagFilterItems(queries))
+				: resourceAttributesToTracesFilterItems(queries),
 		[isSpanMetricEnable, queries],
 	);
-
-	const dotMetricsEnabled =
-		featureFlags?.find((flag) => flag.name === FeatureKeys.DOT_METRICS_ENABLED)
-			?.active || false;
 
 	const latencyWidget = useMemo(
 		() =>
@@ -71,23 +68,16 @@ function ServiceOverview({
 						tagFilterItems,
 						isSpanMetricEnable,
 						topLevelOperationsRoute,
-						dotMetricsEnabled,
 					}),
 					clickhouse_sql: [],
 					id: uuid(),
 				},
 				title: GraphTitle.LATENCY,
 				panelTypes: PANEL_TYPES.TIME_SERIES,
-				yAxisUnit: 'ns',
+				yAxisUnit: isSpanMetricEnable ? 'ms' : 'ns',
 				id: SERVICE_CHART_ID.latency,
 			}),
-		[
-			isSpanMetricEnable,
-			servicename,
-			tagFilterItems,
-			topLevelOperationsRoute,
-			dotMetricsEnabled,
-		],
+		[isSpanMetricEnable, servicename, tagFilterItems, topLevelOperationsRoute],
 	);
 
 	const isQueryEnabled =
@@ -128,7 +118,6 @@ function ServiceOverview({
 						widget={latencyWidget}
 						onClickHandler={handleGraphClick('Service')}
 						isQueryEnabled={isQueryEnabled}
-						version={ENTITY_VERSION_V4}
 						enableDrillDown={SERVICE_DETAIL_DRILLDOWN_ENABLED}
 					/>
 				</GraphContainer>

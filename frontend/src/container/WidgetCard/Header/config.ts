@@ -1,0 +1,1 @@
+export const errorTooltipPosition = 'top';

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Color, Style } from '@signozhq/design-tokens';
+import { Color } from '@signozhq/design-tokens';
 import {
 	ChevronDown,
 	ChevronRight,
@@ -81,7 +81,7 @@ function ConfigureGoogleAuthAuthnProvider({
 						<label className="authn-provider__label" htmlFor="google-domain">
 							Domain
 							<Tooltip title="The email domain for users who should use SSO (e.g., `example.com` for users with `@example.com` emails)">
-								<CircleHelp size={14} color={Style.L3_FOREGROUND} cursor="help" />
+								<CircleHelp size={14} color="var(--l3-foreground)" cursor="help" />
 							</Tooltip>
 						</label>
 						<Form.Item
@@ -91,7 +91,12 @@ function ConfigureGoogleAuthAuthnProvider({
 								{ required: true, message: 'Domain is required', whitespace: true },
 							]}
 						>
-							<Input id="google-domain" disabled={!isCreate} />
+							<Input
+								id="google-domain"
+								disabled={!isCreate}
+								disabledTooltip={undefined}
+								testId="google-auth-domain"
+							/>
 						</Form.Item>
 					</div>
 
@@ -99,7 +104,7 @@ function ConfigureGoogleAuthAuthnProvider({
 						<label className="authn-provider__label" htmlFor="google-client-id">
 							Client ID
 							<Tooltip title="ClientID is the application's ID. For example, 292085223830.apps.googleusercontent.com.">
-								<CircleHelp size={14} color={Style.L3_FOREGROUND} cursor="help" />
+								<CircleHelp size={14} color="var(--l3-foreground)" cursor="help" />
 							</Tooltip>
 						</label>
 						<Form.Item
@@ -109,7 +114,7 @@ function ConfigureGoogleAuthAuthnProvider({
 								{ required: true, message: 'Client ID is required', whitespace: true },
 							]}
 						>
-							<Input id="google-client-id" />
+							<Input id="google-client-id" testId="google-auth-client-id" />
 						</Form.Item>
 					</div>
 
@@ -117,7 +122,7 @@ function ConfigureGoogleAuthAuthnProvider({
 						<label className="authn-provider__label" htmlFor="google-client-secret">
 							Client Secret
 							<Tooltip title="It is the application's secret.">
-								<CircleHelp size={14} color={Style.L3_FOREGROUND} cursor="help" />
+								<CircleHelp size={14} color="var(--l3-foreground)" cursor="help" />
 							</Tooltip>
 						</label>
 						<Form.Item
@@ -131,7 +136,7 @@ function ConfigureGoogleAuthAuthnProvider({
 								},
 							]}
 						>
-							<Input id="google-client-secret" />
+							<Input id="google-client-secret" testId="google-auth-client-secret" />
 						</Form.Item>
 					</div>
 
@@ -142,7 +147,9 @@ function ConfigureGoogleAuthAuthnProvider({
 							noStyle
 						>
 							<Checkbox
+								color="primary"
 								id="google-skip-email-verification"
+								testId="google-auth-skip-email-verified"
 								onChange={(checked: boolean): void => {
 									form.setFieldValue(
 										['googleAuthConfig', 'insecureSkipEmailVerified'],
@@ -154,15 +161,17 @@ function ConfigureGoogleAuthAuthnProvider({
 							</Checkbox>
 						</Form.Item>
 						<Tooltip title='Whether to skip email verification. Defaults to "false"'>
-							<CircleHelp size={14} color={Style.L3_FOREGROUND} cursor="help" />
+							<CircleHelp size={14} color="var(--l3-foreground)" cursor="help" />
 						</Tooltip>
 					</div>
 
 					<div className="authn-provider__callout-wrapper">
-						<Callout type="warning" size="small" showIcon className="callout">
-							Google OAuth2 won&apos;t be enabled unless you enter all the attributes
-							above
-						</Callout>
+						<div className="callout">
+							<Callout color="warning" size="sm" icon={<TriangleAlert />}>
+								Google OAuth2 won&apos;t be enabled unless you enter all the attributes
+								above
+							</Callout>
+						</div>
 					</div>
 				</div>
 
@@ -180,7 +189,10 @@ function ConfigureGoogleAuthAuthnProvider({
 						<Collapse.Panel
 							key="workspace-groups"
 							header={
-								<div className="authn-provider__collapse-header">
+								<div
+									className="authn-provider__collapse-header"
+									data-testid="google-auth-workspace-groups-header"
+								>
 									{expandedSection !== 'workspace-groups' ? (
 										<ChevronRight size={16} />
 									) : (
@@ -220,7 +232,9 @@ function ConfigureGoogleAuthAuthnProvider({
 										noStyle
 									>
 										<Checkbox
+											color="primary"
 											id="google-fetch-groups"
+											testId="google-auth-fetch-groups"
 											onChange={(checked: boolean): void => {
 												form.setFieldValue(['googleAuthConfig', 'fetchGroups'], checked);
 											}}
@@ -229,7 +243,7 @@ function ConfigureGoogleAuthAuthnProvider({
 										</Checkbox>
 									</Form.Item>
 									<Tooltip title="Enable fetching Google Workspace groups for the user. Requires service account configuration.">
-										<CircleHelp size={14} color={Style.L3_FOREGROUND} cursor="help" />
+										<CircleHelp size={14} color="var(--l3-foreground)" cursor="help" />
 									</Tooltip>
 								</div>
 
@@ -242,7 +256,7 @@ function ConfigureGoogleAuthAuthnProvider({
 											>
 												Service Account JSON
 												<Tooltip title="The JSON content of the Google Service Account credentials file. Required for group fetching.">
-													<CircleHelp size={14} color={Style.L3_FOREGROUND} cursor="help" />
+													<CircleHelp size={14} color="var(--l3-foreground)" cursor="help" />
 												</Tooltip>
 											</label>
 											<Form.Item
@@ -251,6 +265,7 @@ function ConfigureGoogleAuthAuthnProvider({
 											>
 												<AntdInput.TextArea
 													id="google-service-account-json"
+													data-testid="google-auth-service-account-json"
 													rows={3}
 													placeholder="Paste service account JSON"
 													className="authn-provider__textarea"
@@ -269,7 +284,9 @@ function ConfigureGoogleAuthAuthnProvider({
 												noStyle
 											>
 												<Checkbox
+													color="primary"
 													id="google-transitive-membership"
+													testId="google-auth-transitive-membership"
 													onChange={(checked: boolean): void => {
 														form.setFieldValue(
 															['googleAuthConfig', 'fetchTransitiveGroupMembership'],
@@ -281,7 +298,7 @@ function ConfigureGoogleAuthAuthnProvider({
 												</Checkbox>
 											</Form.Item>
 											<Tooltip title="If enabled, recursively fetch groups that contain other groups (transitive membership).">
-												<CircleHelp size={14} color={Style.L3_FOREGROUND} cursor="help" />
+												<CircleHelp size={14} color="var(--l3-foreground)" cursor="help" />
 											</Tooltip>
 										</div>
 
@@ -292,14 +309,17 @@ function ConfigureGoogleAuthAuthnProvider({
 											>
 												Allowed Groups
 												<Tooltip title="Optional list of allowed groups. If configured, only users belonging to one of these groups will be allowed to login.">
-													<CircleHelp size={14} color={Style.L3_FOREGROUND} cursor="help" />
+													<CircleHelp size={14} color="var(--l3-foreground)" cursor="help" />
 												</Tooltip>
 											</label>
 											<Form.Item
 												name={['googleAuthConfig', 'allowedGroups']}
 												className="authn-provider__form-item"
 											>
-												<EmailTagInput placeholder="Type a group email and press Enter" />
+												<EmailTagInput
+													placeholder="Type a group email and press Enter"
+													testId="google-auth-allowed-groups"
+												/>
 											</Form.Item>
 										</div>
 									</div>

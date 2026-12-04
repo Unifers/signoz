@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { SolidAlertTriangle } from '@signozhq/icons';
-import { Button, ButtonGroup } from '@signozhq/ui/button';
-import { ConfirmDialog } from '@signozhq/ui/dialog';
-import { RadioGroup, RadioGroupItem } from '@signozhq/ui/radio-group';
+import { ButtonGroup } from '@signozhq/ui/button-group';
+import { AlertDialog } from '@signozhq/ui/alert-dialog';
+import { ToggleGroup } from '@signozhq/ui/toggle-group';
 import { Typography } from '@signozhq/ui/typography';
 import { Skeleton } from 'antd';
 import type { AuthZResource, AuthZVerb } from 'lib/authz/hooks/useAuthZ/types';
@@ -126,11 +126,10 @@ function PermissionEditor({
 		[mode, onModeChange, onJsonValidityChange],
 	);
 
-	const handleDiscardConfirm = useCallback(async (): Promise<boolean> => {
+	const handleDiscardConfirm = useCallback((): void => {
 		onJsonValidityChange?.(false);
 		onModeChange('interactive');
 		setShowDiscardConfirm(false);
-		return true;
 	}, [onModeChange, onJsonValidityChange]);
 
 	const handleDiscardCancel = useCallback((): void => {
@@ -149,38 +148,37 @@ function PermissionEditor({
 		<div className={styles.permissionEditor} data-testid="permission-editor">
 			<div className={styles.permissionEditorHeader}>
 				<Typography
-					as="span"
+					variant="uppercase"
 					size="small"
 					weight="medium"
-					color="muted"
-					className={styles.permissionEditorTitle}
+					color="secondary"
+					as="span"
+					textOverflow="wrap"
 				>
 					Transaction Groups
 				</Typography>
 				<hr className={styles.permissionEditorDivider} />
-				<RadioGroup
-					className={styles.permissionEditorModeToggle}
+				<ToggleGroup
+					variant="outlined"
+					color="secondary"
+					type="single"
+					size="sm"
 					value={mode}
 					onChange={handleModeChange}
 					testId="permission-editor-mode"
-				>
-					<RadioGroupItem
-						value="interactive"
-						containerClassName={styles.permissionEditorModeItem}
-						className={styles.permissionEditorModeInput}
-						testId="permission-editor-mode-interactive"
-					>
-						Interactive
-					</RadioGroupItem>
-					<RadioGroupItem
-						value="json"
-						containerClassName={styles.permissionEditorModeItem}
-						className={styles.permissionEditorModeInput}
-						testId="permission-editor-mode-json"
-					>
-						JSON
-					</RadioGroupItem>
-				</RadioGroup>
+					items={[
+						{
+							value: 'interactive',
+							label: 'Interactive',
+							testId: 'permission-editor-mode-interactive',
+						},
+						{
+							value: 'json',
+							label: 'JSON',
+							testId: 'permission-editor-mode-json',
+						},
+					]}
+				/>
 			</div>
 
 			<div className={styles.permissionEditorContent}>
@@ -192,14 +190,21 @@ function PermissionEditor({
 								color="secondary"
 								size="sm"
 								testId="toggle-all-group"
-							>
-								<Button onClick={handleExpandAll} data-testid="expand-all-button">
-									Expand all
-								</Button>
-								<Button onClick={handleCollapseAll} data-testid="collapse-all-button">
-									Collapse all
-								</Button>
-							</ButtonGroup>
+								items={[
+									{
+										value: 'expand-all',
+										label: 'Expand all',
+										onClick: handleExpandAll,
+										testId: 'expand-all-button',
+									},
+									{
+										value: 'collapse-all',
+										label: 'Collapse all',
+										onClick: handleCollapseAll,
+										testId: 'collapse-all-button',
+									},
+								]}
+							/>
 						</div>
 						<div className={styles.permissionEditorResourceList}>
 							{resources.map((resource) => (
@@ -225,26 +230,28 @@ function PermissionEditor({
 				)}
 			</div>
 
-			<ConfirmDialog
+			<AlertDialog
 				open={showDiscardConfirm}
-				onOpenChange={(next): void => {
-					if (!next) {
-						handleDiscardCancel();
-					}
-				}}
 				title="Discard JSON changes?"
 				titleIcon={<SolidAlertTriangle size={14} color="#fdd600" />}
 				confirmText="Discard"
-				confirmColor="destructive"
+				color="danger"
 				cancelText="Stay in JSON"
 				onConfirm={handleDiscardConfirm}
 				onCancel={handleDiscardCancel}
 			>
-				<Typography>
+				<Typography
+					variant="paragraph"
+					size="base"
+					weight="regular"
+					color="inherit"
+					as="span"
+					textOverflow="wrap"
+				>
 					The JSON contains errors and cannot be parsed. Switching to Interactive
 					mode will discard your changes.
 				</Typography>
-			</ConfirmDialog>
+			</AlertDialog>
 		</div>
 	);
 }

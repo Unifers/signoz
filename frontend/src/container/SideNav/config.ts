@@ -1,15 +1,5 @@
 import { QueryParams } from 'constants/query';
 import ROUTES from 'constants/routes';
-import { themeColors } from 'constants/theme';
-
-export const styles = { background: 'var(--bg-ink-300)' };
-
-export const subMenuStyles = {
-	background: 'var(--bg-ink-300)',
-	margin: '0rem',
-	width: '100%',
-	color: themeColors.gainsboro,
-};
 
 export const routeConfig: Record<string, QueryParams[]> = {
 	[ROUTES.SERVICE_METRICS]: [QueryParams.resourceAttributes],
@@ -22,7 +12,6 @@ export const routeConfig: Record<string, QueryParams[]> = {
 	[ROUTES.CHANNELS_EDIT]: [QueryParams.resourceAttributes],
 	[ROUTES.CHANNELS_NEW]: [QueryParams.resourceAttributes],
 	[ROUTES.DASHBOARD]: [QueryParams.resourceAttributes],
-	[ROUTES.DASHBOARD_WIDGET]: [QueryParams.resourceAttributes],
 	[ROUTES.EDIT_ALERTS]: [QueryParams.resourceAttributes],
 	[ROUTES.ERROR_DETAIL]: [QueryParams.resourceAttributes],
 	[ROUTES.HOME_PAGE]: [QueryParams.resourceAttributes],
@@ -44,9 +33,7 @@ export const routeConfig: Record<string, QueryParams[]> = {
 	[ROUTES.SIGN_UP]: [QueryParams.resourceAttributes],
 	[ROUTES.SOMETHING_WENT_WRONG]: [QueryParams.resourceAttributes],
 	[ROUTES.TRACES_EXPLORER]: [QueryParams.resourceAttributes],
-	[ROUTES.TRACE]: [QueryParams.resourceAttributes],
 	[ROUTES.TRACE_DETAIL]: [QueryParams.resourceAttributes],
-	[ROUTES.TRACE_DETAIL_OLD]: [QueryParams.resourceAttributes],
 	[ROUTES.UN_AUTHORIZED]: [QueryParams.resourceAttributes],
 	[ROUTES.USAGE_EXPLORER]: [QueryParams.resourceAttributes],
 	[ROUTES.VERSION]: [QueryParams.resourceAttributes],

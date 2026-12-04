@@ -40,9 +40,11 @@ function SaveErrorItem({
 				</span>
 				{onRetry && !isRetrying && (
 					<Button
+						size="md"
 						variant="link"
-						color="none"
+						color="secondary"
 						aria-label="Retry"
+						testId="sa-error-retry-btn"
 						onClick={async (e): Promise<void> => {
 							e.stopPropagation();
 							setIsRetrying(true);
@@ -53,6 +55,7 @@ function SaveErrorItem({
 								setIsRetrying(false);
 							}
 						}}
+						icon
 					>
 						<RotateCw size={12} color={Color.BG_CHERRY_400} />
 					</Button>

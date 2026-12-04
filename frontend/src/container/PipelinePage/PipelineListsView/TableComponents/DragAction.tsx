@@ -7,7 +7,13 @@ import { LastActionColumn } from '../styles';
 function DragAction({ isEnabled, onChange }: DragActionProps): JSX.Element {
 	return (
 		<LastActionColumn>
-			<Switch defaultValue={isEnabled} onChange={onChange} />
+			<Switch
+				color="primary"
+				textPlacement="right"
+				defaultValue={isEnabled}
+				onChange={onChange}
+				testId="pipeline-enabled-switch"
+			/>
 			<GripVertical size="lg" style={holdIconStyle} />
 		</LastActionColumn>
 	);

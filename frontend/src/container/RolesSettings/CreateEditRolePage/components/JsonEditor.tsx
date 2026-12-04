@@ -11,7 +11,7 @@ import MEditor, { Monaco, OnMount } from '@monaco-editor/react';
 import { Color } from '@signozhq/design-tokens';
 import { Check, Copy } from '@signozhq/icons';
 import { Button } from '@signozhq/ui/button';
-import { TooltipSimple } from '@signozhq/ui/tooltip';
+import { Tooltip } from '@signozhq/ui/tooltip';
 import { Typography } from '@signozhq/ui/typography';
 import type { AuthtypesTransactionGroupDTO } from 'api/generated/services/sigNoz.schemas';
 import { useIsDarkMode } from 'hooks/useDarkMode';
@@ -163,23 +163,27 @@ const JsonEditor = forwardRef<JsonEditorRef, JsonEditorProps>(
 		return (
 			<div className={styles.jsonEditor} data-testid="json-editor">
 				<div className={styles.jsonEditorContainer}>
-					<TooltipSimple title={copied ? 'Copied!' : 'Copy JSON'}>
-						<Button
-							variant="ghost"
-							size="sm"
-							className={styles.copyButton}
-							onClick={handleCopy}
-						>
-							{copied ? (
-								<Check size={14} color={Color.BG_FOREST_400} />
-							) : (
-								<Copy
-									size={14}
-									color={isDarkMode ? Color.BG_VANILLA_400 : Color.TEXT_INK_400}
-								/>
-							)}
-						</Button>
-					</TooltipSimple>
+					<div className={styles.copyButton}>
+						<Tooltip title={copied ? 'Copied!' : 'Copy JSON'}>
+							<Button
+								color="secondary"
+								variant="ghost"
+								size="sm"
+								onClick={handleCopy}
+								icon
+								aria-label={copied ? 'Copied' : 'Copy JSON'}
+							>
+								{copied ? (
+									<Check size={14} color={Color.BG_FOREST_400} />
+								) : (
+									<Copy
+										size={14}
+										color={isDarkMode ? Color.BG_VANILLA_400 : Color.TEXT_INK_400}
+									/>
+								)}
+							</Button>
+						</Tooltip>
+					</div>
 					<MEditor
 						value={jsonBuffer}
 						language="json"
@@ -195,13 +199,23 @@ const JsonEditor = forwardRef<JsonEditorRef, JsonEditorProps>(
 				<div className={styles.jsonEditorErrorWrapper}>
 					{parseError && (
 						<div className={styles.jsonEditorError} data-testid="json-editor-error">
-							<Typography as="span" size="base" weight="medium">
+							<Typography
+								variant="paragraph"
+								size="base"
+								weight="medium"
+								color="inherit"
+								as="span"
+								textOverflow="wrap"
+							>
 								Parse Error:
 							</Typography>
 							<Typography
-								as="span"
+								variant="code"
 								size="base"
-								className={styles.jsonEditorErrorMessage}
+								weight="regular"
+								color="inherit"
+								as="span"
+								textOverflow="wrap"
 							>
 								{parseError}
 							</Typography>
@@ -212,13 +226,23 @@ const JsonEditor = forwardRef<JsonEditorRef, JsonEditorProps>(
 							className={styles.jsonEditorError}
 							data-testid="json-editor-schema-error"
 						>
-							<Typography as="span" size="base" weight="medium">
+							<Typography
+								variant="paragraph"
+								size="base"
+								weight="medium"
+								color="inherit"
+								as="span"
+								textOverflow="wrap"
+							>
 								Schema Error:
 							</Typography>
 							<Typography
-								as="span"
+								variant="code"
 								size="base"
-								className={styles.jsonEditorErrorMessage}
+								weight="regular"
+								color="inherit"
+								as="span"
+								textOverflow="wrap"
 							>
 								{schemaErrors[0]}
 								{schemaErrors.length > 1 && ` (+${schemaErrors.length - 1} more)`}

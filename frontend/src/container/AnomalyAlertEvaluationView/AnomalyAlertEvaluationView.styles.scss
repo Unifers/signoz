@@ -47,8 +47,6 @@
 
 			.anomaly-alert-evaluation-view-series-list-title {
 				margin-top: 12px;
-				font-size: 13px !important;
-				font-weight: 400;
 			}
 
 			.anomaly-alert-evaluation-view-series-list-items {
@@ -58,22 +56,14 @@
 				height: 100%;
 				overflow-y: auto;
 
-				.anomaly-alert-evaluation-view-series-list-item {
-					display: flex;
-					flex-direction: row;
-					gap: 8px;
+				.anomaly-alert-evaluation-view-series-list-item-color {
+					width: 6px;
+					height: 6px;
+					border-radius: 50%;
 
-					.anomaly-alert-evaluation-view-series-list-item-color {
-						width: 6px;
-						height: 6px;
-						border-radius: 50%;
-
-						display: inline-flex;
-						margin-right: 8px;
-						vertical-align: middle;
-					}
-
-					cursor: pointer;
+					display: inline-flex;
+					margin-right: 8px;
+					vertical-align: middle;
 				}
 
 				&::-webkit-scrollbar {
@@ -166,7 +156,6 @@
 }
 
 .uplot-tooltip-band {
-	font-style: italic;
 	color: #666;
 }
 

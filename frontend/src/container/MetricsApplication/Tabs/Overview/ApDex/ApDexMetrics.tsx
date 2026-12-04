@@ -1,6 +1,6 @@
 import { ReactNode, useMemo } from 'react';
-import { useParams } from 'react-router-dom';
-import { Space } from 'antd';
+import { useAppParams } from 'lib/router/useAppParams';
+import Space from 'periscope/components/Space/Space';
 import { Typography } from '@signozhq/ui/typography';
 import TextToolTip from 'components/TextToolTip';
 import {
@@ -8,10 +8,9 @@ import {
 	apDexToolTipUrl,
 	apDexToolTipUrlText,
 } from 'constants/apDex';
-import { ENTITY_VERSION_V4 } from 'constants/app';
 import { PANEL_TYPES } from 'constants/queryBuilder';
-import Graph from 'container/GridCardLayout/GridCard';
-import DisplayThreshold from 'container/GridCardLayout/WidgetHeader/DisplayThreshold';
+import Graph from 'container/WidgetCard/Card';
+import DisplayThreshold from 'container/WidgetCard/Header/DisplayThreshold';
 import {
 	GraphTitle,
 	SERVICE_CHART_ID,
@@ -21,14 +20,9 @@ import { getWidgetQueryBuilder } from 'container/MetricsApplication/MetricsAppli
 import { apDexMetricsQueryBuilderQueries } from 'container/MetricsApplication/MetricsPageQueries/OverviewQueries';
 import { EQueryType } from 'types/common/dashboard';
 import { v4 as uuid } from 'uuid';
-
-import { FeatureKeys } from '../../../../../constants/features';
-import { useAppContext } from '../../../../../providers/App/App';
-import { IServiceName } from '../../types';
 import { ApDexMetricsProps } from './types';
 
 function ApDexMetrics({
-	delta,
 	metricsBuckets,
 	thresholdValue,
 	onDragSelect,
@@ -36,12 +30,8 @@ function ApDexMetrics({
 	topLevelOperationsRoute,
 	handleGraphClick,
 }: ApDexMetricsProps): JSX.Element {
-	const { servicename: encodedServiceName } = useParams<IServiceName>();
-	const servicename = decodeURIComponent(encodedServiceName);
-	const { featureFlags } = useAppContext();
-	const dotMetricsEnabled =
-		featureFlags?.find((flag) => flag.name === FeatureKeys.DOT_METRICS_ENABLED)
-			?.active || false;
+	const { servicename: encodedServiceName } = useAppParams<'servicename'>();
+	const servicename = decodeURIComponent(encodedServiceName || '');
 	const apDexMetricsWidget = useMemo(
 		() =>
 			getWidgetQueryBuilder({
@@ -52,17 +42,24 @@ function ApDexMetrics({
 						servicename,
 						tagFilterItems,
 						topLevelOperationsRoute,
-						threashold: thresholdValue || 0,
-						delta: delta || false,
-						metricsBuckets: metricsBuckets || [],
-						dotMetricsEnabled,
+						threshold: thresholdValue || 0,
+						metricsBuckets,
 					}),
 					clickhouse_sql: [],
 					id: uuid(),
 				},
 				title: (
 					<Space>
-						<Typography>{GraphTitle.APDEX}</Typography>
+						<Typography
+							variant="paragraph"
+							size="base"
+							weight="regular"
+							color="inherit"
+							as="span"
+							textOverflow="wrap"
+						>
+							{GraphTitle.APDEX}
+						</Typography>
 						<TextToolTip
 							text={apDexToolTipText}
 							url={apDexToolTipUrl}
@@ -75,13 +72,11 @@ function ApDexMetrics({
 				id: SERVICE_CHART_ID.apdex,
 			}),
 		[
-			delta,
 			metricsBuckets,
 			servicename,
 			tagFilterItems,
 			thresholdValue,
 			topLevelOperationsRoute,
-			dotMetricsEnabled,
 		],
 	);
 
@@ -93,10 +88,7 @@ function ApDexMetrics({
 	}, [thresholdValue]);
 
 	const isQueryEnabled =
-		topLevelOperationsRoute.length > 0 &&
-		!!metricsBuckets &&
-		metricsBuckets?.length > 0 &&
-		delta !== undefined;
+		topLevelOperationsRoute.length > 0 && metricsBuckets.length > 0;
 
 	return (
 		<Graph
@@ -105,15 +97,9 @@ function ApDexMetrics({
 			onClickHandler={handleGraphClick('ApDex')}
 			threshold={threshold}
 			isQueryEnabled={isQueryEnabled}
-			version={ENTITY_VERSION_V4}
 			enableDrillDown={SERVICE_DETAIL_DRILLDOWN_ENABLED}
 		/>
 	);
 }
-
-ApDexMetrics.defaultProps = {
-	delta: undefined,
-	le: undefined,
-};
 
 export default ApDexMetrics;

@@ -3,6 +3,7 @@ import type {
 	AuthtypesTransactionDTO,
 } from 'api/generated/services/sigNoz.schemas';
 import { ENVIRONMENT } from 'constants/env';
+import { useAuthZ } from 'lib/authz/hooks/useAuthZ/useAuthZ';
 import { gettableTransactionToPermission } from 'lib/authz/hooks/useAuthZ/utils';
 import type {
 	BrandedPermission,
@@ -127,30 +128,30 @@ export function buildLicense(
 	overrides?: Partial<LicenseResModel>,
 ): LicenseResModel {
 	return {
-		key: 'test-key',
+		id: 'test-license-id',
 		status: LicenseStatus.VALID,
 		state: LicenseState.ACTIVATED,
 		platform: LicensePlatform.CLOUD,
-		event_queue: {
-			created_at: '0',
+		eventQueue: {
+			createdAt: '0',
 			event: LicenseEvent.NO_EVENT,
-			scheduled_at: '0',
+			scheduledAt: '0',
 			status: '',
-			updated_at: '0',
+			updatedAt: '0',
 		},
 		plan: {
-			created_at: '0',
+			id: '0',
+			createdAt: '0',
 			description: '',
-			is_active: true,
+			isActive: true,
 			name: '',
-			updated_at: '0',
+			updatedAt: '0',
 		},
-		plan_id: '0',
-		free_until: '0',
-		updated_at: '0',
-		valid_from: 0,
-		valid_until: 0,
-		created_at: '0',
+		freeUntil: '0',
+		updatedAt: '0',
+		validFrom: 0,
+		validUntil: 0,
+		createdAt: '0',
 		...overrides,
 	};
 }
@@ -170,6 +171,7 @@ export function mockUseAuthZGrantAll(
 		) as UseAuthZResult['permissions'],
 		allowed: true,
 		deniedPermissions: [],
+		isGranted: (): boolean => true,
 		refetchPermissions: jest.fn(),
 	};
 }
@@ -187,6 +189,7 @@ export function mockUseAuthZDenyAll(
 		) as UseAuthZResult['permissions'],
 		allowed: false,
 		deniedPermissions: permissions,
+		isGranted: (): boolean => false,
 		refetchPermissions: jest.fn(),
 	};
 }
@@ -213,7 +216,44 @@ export function mockUseAuthZGrantByPrefix(
 			) as UseAuthZResult['permissions'],
 			allowed: denied.length === 0,
 			deniedPermissions: denied,
+			isGranted: (permission): boolean =>
+				prefixes.some((prefix) => permission.startsWith(prefix)),
 			refetchPermissions: jest.fn(),
 		};
 	};
+}
+
+/** `useAuthZ` that grants everything except the permissions listed. */
+export function mockUseAuthZDeny(
+	...denied: BrandedPermission[]
+): (
+	permissions: BrandedPermission[],
+	options?: UseAuthZOptions,
+) => UseAuthZResult {
+	const deniedSet = new Set(denied);
+	return (permissions, _options) => {
+		const isGranted = (permission: BrandedPermission): boolean =>
+			!deniedSet.has(permission);
+		const deniedPermissions = permissions.filter((p) => !isGranted(p));
+		return {
+			isLoading: false,
+			isFetching: false,
+			error: null,
+			permissions: Object.fromEntries(
+				permissions.map((p) => [p, { isGranted: isGranted(p) }]),
+			) as UseAuthZResult['permissions'],
+			allowed: deniedPermissions.length === 0,
+			deniedPermissions,
+			isGranted,
+			refetchPermissions: jest.fn(),
+		};
+	};
+}
+
+/**
+ * Has the mocked `useAuthZ` grant everything except `permissions`. The test
+ * file must `jest.mock('lib/authz/hooks/useAuthZ/useAuthZ')`.
+ */
+export function denyPermissions(...permissions: BrandedPermission[]): void {
+	jest.mocked(useAuthZ).mockImplementation(mockUseAuthZDeny(...permissions));
 }

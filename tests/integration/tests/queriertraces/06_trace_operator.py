@@ -1,29 +1,5 @@
-"""
-Integration tests for TraceOperatorQuery (builder_trace_operator) through the
-/api/v5/query_range endpoint.
-
-Covers:
-1. Order-by variants (A -> B, A => B) with returnSpansFrom="A".
-   Guards against the NOT_FOUND_COLUMN_IN_BLOCK regression where ordering by a
-   column absent from an outer SELECT caused a query failure.
-2. Expression operators (=>, ->, &&, ||, A NOT B) with and without returnSpansFrom.
-
-returnSpansFrom semantics
---------------------------
-returnSpansFrom="" (default)
-    The final rows come from the expression's root CTE.  Only spans that
-    directly satisfy the structural predicate are returned.
-
-returnSpansFrom="A"
-    The expression is still evaluated in full (the structural relationship
-    must hold), but the final rows are drawn from the A sub-query CTE,
-    filtered to traces that appeared in the expression result.  Concretely:
-    the query returns every A span whose trace_id belongs to a trace that
-    matched the expression.
-"""
-
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from http import HTTPStatus
 from typing import Any
 
@@ -33,12 +9,14 @@ import requests
 from fixtures import types
 from fixtures.auth import USER_ADMIN_EMAIL, USER_ADMIN_PASSWORD
 from fixtures.querier import (
+    RequestType,
     assert_grouped_scalar,
     assert_raw_row_subset,
     assert_scalar_value,
     find_named_result,
     format_timestamp,
     generate_traces_with_corrupt_metadata,
+    get_attribute_backend_now,
     get_rows,
     make_query_request,
 )
@@ -52,11 +30,6 @@ from fixtures.traces import (
     TracesRefType,
     TracesStatusCode,
 )
-
-
-def _names(response: requests.Response) -> set:
-    return {r["data"]["name"] for r in get_rows(response)}
-
 
 # ============================================================================
 # Dataset — 4 traces using real OTel semantic-convention attributes
@@ -89,7 +62,9 @@ def _names(response: requests.Response) -> set:
 #   A || B              A=http.method EXISTS  B=messaging.system='kafka' T1✓ T2✓ T3✓ T4✓
 #   A NOT B             A=http.method EXISTS  B=db.system='redis'       T1✗ T2✗ T3✓ T4✗
 #
-# Order-by cases (all use returnSpansFrom=A, 3 rows expected):
+# Order-by cases (all use returnSpansFrom=A, 3 rows expected). Guards against the
+# NOT_FOUND_COLUMN_IN_BLOCK regression: ordering by a column absent from an outer
+# SELECT caused a query failure.
 #   ob.indirect  A->B order http.method DESC  → POST(checkout+proxy), GET(catalog)
 #   ob.duration  A=>B order duration_nano DESC → POST/checkout(5s), api-proxy(3s), GET/catalog(1s)
 #   ob.select    A=>B order http.method DESC  → POST, POST, GET
@@ -158,7 +133,7 @@ def _names(response: requests.Response) -> set:
                 "filter_b": "db.system = 'redis'",
                 "expression": "A => B",
                 "return_spans_from": "",
-                "validate": lambda r: len(get_rows(r)) == 2 and _names(r) == {"POST /checkout", "GET /catalog"},
+                "validate": lambda r: len(get_rows(r)) == 2 and {row["data"]["name"] for row in get_rows(r)} == {"POST /checkout", "GET /catalog"},
             },
             id="ex.direct_child.default",
         ),
@@ -170,7 +145,7 @@ def _names(response: requests.Response) -> set:
                 "filter_b": "db.system = 'redis'",
                 "expression": "A => B",
                 "return_spans_from": "A",
-                "validate": lambda r: len(get_rows(r)) == 3 and _names(r) == {"POST /checkout", "GET /catalog", "api-proxy"},
+                "validate": lambda r: len(get_rows(r)) == 3 and {row["data"]["name"] for row in get_rows(r)} == {"POST /checkout", "GET /catalog", "api-proxy"},
             },
             id="ex.direct_child.return_A",
         ),
@@ -183,7 +158,7 @@ def _names(response: requests.Response) -> set:
                 "filter_b": "db.system = 'postgresql'",
                 "expression": "A -> B",
                 "return_spans_from": "",
-                "validate": lambda r: len(get_rows(r)) == 2 and _names(r) == {"POST /checkout", "GET /catalog"},
+                "validate": lambda r: len(get_rows(r)) == 2 and {row["data"]["name"] for row in get_rows(r)} == {"POST /checkout", "GET /catalog"},
             },
             id="ex.indirect_descendant.default",
         ),
@@ -195,7 +170,7 @@ def _names(response: requests.Response) -> set:
                 "filter_b": "db.system = 'postgresql'",
                 "expression": "A -> B",
                 "return_spans_from": "A",
-                "validate": lambda r: len(get_rows(r)) == 3 and _names(r) == {"POST /checkout", "GET /catalog", "api-proxy"},
+                "validate": lambda r: len(get_rows(r)) == 3 and {row["data"]["name"] for row in get_rows(r)} == {"POST /checkout", "GET /catalog", "api-proxy"},
             },
             id="ex.indirect_descendant.return_A",
         ),
@@ -210,7 +185,7 @@ def _names(response: requests.Response) -> set:
                 "filter_b": "db.system = 'redis'",
                 "expression": "A && B",
                 "return_spans_from": "",
-                "validate": lambda r: len(get_rows(r)) == 3 and _names(r) == {"POST /checkout", "GET /catalog", "api-proxy"},
+                "validate": lambda r: len(get_rows(r)) == 3 and {row["data"]["name"] for row in get_rows(r)} == {"POST /checkout", "GET /catalog", "api-proxy"},
             },
             id="ex.and.default",
         ),
@@ -223,7 +198,7 @@ def _names(response: requests.Response) -> set:
                 "filter_b": "messaging.system = 'kafka'",
                 "expression": "A || B",
                 "return_spans_from": "",
-                "validate": lambda r: len(get_rows(r)) == 5 and _names(r) == {"POST /checkout", "GET /catalog", "api-proxy", "standalone-server", "isolated-worker"},
+                "validate": lambda r: len(get_rows(r)) == 5 and {row["data"]["name"] for row in get_rows(r)} == {"POST /checkout", "GET /catalog", "api-proxy", "standalone-server", "isolated-worker"},
             },
             id="ex.or.default",
         ),
@@ -236,7 +211,7 @@ def _names(response: requests.Response) -> set:
                 "filter_b": "messaging.system = 'kafka'",
                 "expression": "A || B",
                 "return_spans_from": "A",
-                "validate": lambda r: len(get_rows(r)) == 4 and _names(r) == {"POST /checkout", "GET /catalog", "api-proxy", "standalone-server"},
+                "validate": lambda r: len(get_rows(r)) == 4 and {row["data"]["name"] for row in get_rows(r)} == {"POST /checkout", "GET /catalog", "api-proxy", "standalone-server"},
             },
             id="ex.or.return_A",
         ),
@@ -251,19 +226,23 @@ def _names(response: requests.Response) -> set:
                 "filter_b": "db.system = 'redis'",
                 "expression": "A NOT B",
                 "return_spans_from": "",
-                "validate": lambda r: len(get_rows(r)) == 1 and _names(r) == {"standalone-server"},
+                "validate": lambda r: len(get_rows(r)) == 1 and {row["data"]["name"] for row in get_rows(r)} == {"standalone-server"},
             },
             id="ex.not.default",
         ),
     ],
 )
+@pytest.mark.parametrize("attribute_backend", ["map", "json"])
 def test_trace_operator(
     signoz: types.SigNoz,
     create_user_admin: None,  # pylint: disable=unused-argument
     get_token: Callable[[str, str], str],
     insert_traces: Callable[[list[Traces]], None],
+    attribute_backend: str,
     case: dict,
 ) -> None:
+    now = get_attribute_backend_now(signoz, attribute_backend)
+
     t1_trace_id = TraceIdGenerator.trace_id()
     t1_checkout_span_id = TraceIdGenerator.span_id()  # POST /checkout — structural root of T1
     t1_child_span_id = TraceIdGenerator.span_id()  # lookup-cart
@@ -272,7 +251,7 @@ def test_trace_operator(
     t2_root_span_id = TraceIdGenerator.span_id()
     t2_child_span_id = TraceIdGenerator.span_id()
 
-    now = datetime.now(tz=UTC).replace(second=0, microsecond=0)
+    now = now.replace(second=0, microsecond=0)
 
     insert_traces(
         [
@@ -426,44 +405,26 @@ def test_trace_operator(
     if case.get("order"):
         spec["order"] = case["order"]
 
-    response = requests.post(
-        signoz.self.host_configs["8080"].get("/api/v5/query_range"),
-        timeout=5,
-        headers={"authorization": f"Bearer {token}"},
-        json={
-            "schemaVersion": "v1",
-            "start": start_ms,
-            "end": end_ms,
-            "requestType": "raw",
-            "compositeQuery": {
-                "queries": [
-                    {
-                        "type": "builder_query",
-                        "spec": {"name": "A", "signal": "traces", "filter": {"expression": case["filter_a"]}, "limit": 100},
-                    },
-                    {
-                        "type": "builder_query",
-                        "spec": {"name": "B", "signal": "traces", "filter": {"expression": case["filter_b"]}, "limit": 100},
-                    },
-                    {"type": "builder_trace_operator", "spec": spec},
-                ]
+    response = make_query_request(
+        signoz,
+        token,
+        start_ms=start_ms,
+        end_ms=end_ms,
+        request_type=RequestType.RAW,
+        queries=[
+            {
+                "type": "builder_query",
+                "spec": {"name": "A", "signal": "traces", "filter": {"expression": case["filter_a"]}, "limit": 100},
             },
-            "formatOptions": {"formatTableResultForUI": False, "fillGaps": False},
-        },
+            {
+                "type": "builder_query",
+                "spec": {"name": "B", "signal": "traces", "filter": {"expression": case["filter_b"]}, "limit": 100},
+            },
+            {"type": "builder_trace_operator", "spec": spec},
+        ],
     )
     assert response.status_code == HTTPStatus.OK, f"HTTP {response.status_code}: {response.text}"
     assert case["validate"](response), f"validation failed: {response.json()}"
-
-
-def _expected_trace_subset(trace: Traces) -> dict[str, Any]:
-    return {
-        "duration_nano": trace.duration_nano,
-        "name": trace.name,
-        "parent_span_id": trace.parent_span_id,
-        "span_id": trace.span_id,
-        "timestamp": format_timestamp(trace.timestamp),
-        "trace_id": trace.trace_id,
-    }
 
 
 @pytest.mark.parametrize(
@@ -497,8 +458,19 @@ def _expected_trace_subset(trace: Traces) -> dict[str, Any]:
                     },
                 },
             ],
-            "raw",
-            lambda response, traces: assert_raw_row_subset(response, "C", _expected_trace_subset(traces[0])),
+            RequestType.RAW,
+            lambda response, traces: assert_raw_row_subset(
+                response,
+                "C",
+                {
+                    "duration_nano": traces[0].duration_nano,
+                    "name": traces[0].name,
+                    "parent_span_id": traces[0].parent_span_id,
+                    "span_id": traces[0].span_id,
+                    "timestamp": format_timestamp(traces[0].timestamp),
+                    "trace_id": traces[0].trace_id,
+                },
+            ),
             id="deprecated-intrinsic-filter",
         ),
         # Case 2: CTE filter uses the deprecated calculated field `responseStatusCode`.
@@ -529,8 +501,19 @@ def _expected_trace_subset(trace: Traces) -> dict[str, Any]:
                     },
                 },
             ],
-            "raw",
-            lambda response, traces: assert_raw_row_subset(response, "C", _expected_trace_subset(traces[0])),
+            RequestType.RAW,
+            lambda response, traces: assert_raw_row_subset(
+                response,
+                "C",
+                {
+                    "duration_nano": traces[0].duration_nano,
+                    "name": traces[0].name,
+                    "parent_span_id": traces[0].parent_span_id,
+                    "span_id": traces[0].span_id,
+                    "timestamp": format_timestamp(traces[0].timestamp),
+                    "trace_id": traces[0].trace_id,
+                },
+            ),
             id="deprecated-calculated-filter",
         ),
         # Case 3: order by uses `count_` with fieldContext `span`, which has
@@ -555,7 +538,7 @@ def _expected_trace_subset(trace: Traces) -> dict[str, Any]:
                     },
                 },
             ],
-            "scalar",
+            RequestType.SCALAR,
             lambda response, traces: assert_scalar_value(response, "C", len(traces)),
             id="context-prefixed-aggregation-alias-order",
         ),
@@ -585,17 +568,19 @@ def _expected_trace_subset(trace: Traces) -> dict[str, Any]:
                     },
                 },
             ],
-            "scalar",
+            RequestType.SCALAR,
             lambda response, traces: assert_grouped_scalar(response, "C", expected_groups=1, expected_columns=2, last_col_value=len(traces)),
             id="duplicate-group-by-deduplicated",
         ),
     ],
 )
+@pytest.mark.parametrize("attribute_backend", ["map", "json"])
 def test_trace_operator_with_adjusted_keys(
     signoz: types.SigNoz,
     create_user_admin: None,  # pylint: disable=unused-argument
     get_token: Callable[[str, str], str],
     insert_traces: Callable[[list[Traces]], None],
+    attribute_backend: str,
     payload_factory: Callable[[list[Traces]], list[dict[str, Any]]],
     request_type: str,
     assert_result: Callable[[requests.Response, list[Traces]], None],
@@ -606,7 +591,9 @@ def test_trace_operator_with_adjusted_keys(
     queries, otherwise deprecated keys and context-prefixed aliases don't
     resolve.
     """
-    traces = generate_traces_with_corrupt_metadata()
+    now = get_attribute_backend_now(signoz, attribute_backend)
+
+    traces = generate_traces_with_corrupt_metadata(now)
     insert_traces(traces)
     payload = payload_factory(traces)
 
@@ -615,8 +602,8 @@ def test_trace_operator_with_adjusted_keys(
     response = make_query_request(
         signoz,
         token,
-        start_ms=int((datetime.now(tz=UTC) - timedelta(minutes=5)).timestamp() * 1000),
-        end_ms=int(datetime.now(tz=UTC).timestamp() * 1000),
+        start_ms=int((now - timedelta(minutes=5)).timestamp() * 1000),
+        end_ms=int(now.timestamp() * 1000),
         request_type=request_type,
         queries=payload,
     )
@@ -637,49 +624,26 @@ TRACE_OPERATOR_CORE_FIELDS = [
 ]
 
 
-def _verify_full_expansion(rows: list[dict], parent_trace: Traces) -> None:
-    """Empty-selectFields case: every column from the builder_query parity set
-    arrives, and events/links are parsed into structured form (refType is
-    dropped at the consume layer).
-    """
-    assert len(rows) == 1
-    parent_row = rows[0]["data"]
-    assert set(parent_row.keys()) == set(ALL_SELECT_FIELDS)
-    assert parent_row["events"] == parent_trace.events
-    assert parent_row["links"] == parent_trace.links
-    for link in parent_row["links"]:
-        assert "refType" not in link
-
-
-def _verify_explicit_projection(rows: list[dict], parent_trace: Traces) -> None:  # pylint: disable=unused-argument
-    """Explicit-selectFields case: only the 6 hardcoded core fields plus the
-    user-supplied resource.service.name come back. Contextual columns
-    (events/links/attributes/resource) and the rest of the intrinsics never
-    appear because the consume-layer merge isn't triggered.
-    """
-    assert len(rows) == 1
-    parent_row = rows[0]["data"]
-    assert set(parent_row.keys()) == set(TRACE_OPERATOR_CORE_FIELDS + ["service.name"])
-
-
 @pytest.mark.parametrize(
-    "select_fields,verify_values",
+    "select_fields,expansion",
     [
-        pytest.param([], _verify_full_expansion, id="empty-select-fields"),
+        pytest.param([], "full", id="empty-select-fields"),
         pytest.param(
             [{"name": "service.name", "fieldContext": "resource"}],
-            _verify_explicit_projection,
+            "explicit",
             id="explicit-service-name",
         ),
     ],
 )
+@pytest.mark.parametrize("attribute_backend", ["map", "json"])
 def test_trace_operator_select_fields(
     signoz: types.SigNoz,
     create_user_admin: None,  # pylint: disable=unused-argument
     get_token: Callable[[str, str], str],
     insert_traces: Callable[[list[Traces]], None],
+    attribute_backend: str,
     select_fields: list[dict[str, Any]],
-    verify_values: Callable[[list[dict], Traces], None],
+    expansion: str,
 ) -> None:
     """
     Setup:
@@ -701,7 +665,9 @@ def test_trace_operator_select_fields(
     - pkg/telemetrytraces/trace_operator_cte_builder.go::buildListQuery for
       the per-row SELECT.
     """
-    now = datetime.now(tz=UTC).replace(second=0, microsecond=0)
+    now = get_attribute_backend_now(signoz, attribute_backend)
+
+    now = now.replace(second=0, microsecond=0)
 
     trace_id = TraceIdGenerator.trace_id()
     parent_span_id = TraceIdGenerator.span_id()
@@ -786,9 +752,9 @@ def test_trace_operator_select_fields(
     response = make_query_request(
         signoz,
         token,
-        start_ms=int((datetime.now(tz=UTC) - timedelta(minutes=5)).timestamp() * 1000),
-        end_ms=int(datetime.now(tz=UTC).timestamp() * 1000),
-        request_type="raw",
+        start_ms=int((now - timedelta(minutes=5)).timestamp() * 1000),
+        end_ms=int(now.timestamp() * 1000),
+        request_type=RequestType.RAW,
         queries=queries,
     )
 
@@ -796,5 +762,103 @@ def test_trace_operator_select_fields(
 
     results = response.json()["data"]["data"]["results"]
     trace_operator_result = find_named_result(results, "C")
+    assert trace_operator_result is not None, "trace_operator result C not found"
     rows = trace_operator_result["rows"]
-    verify_values(rows, parent_trace)
+
+    assert len(rows) == 1
+    parent_row = rows[0]["data"]
+    if expansion == "full":
+        # Empty-selectFields case: every column from the builder_query parity set
+        # arrives, and events/links are parsed into structured form (refType is
+        # dropped at the consume layer).
+        assert set(parent_row.keys()) == set(ALL_SELECT_FIELDS)
+        assert parent_row["events"] == parent_trace.events
+        assert parent_row["links"] == parent_trace.links
+        for link in parent_row["links"]:
+            assert "refType" not in link
+    else:
+        # Explicit-selectFields case: only the 6 hardcoded core fields plus the
+        # user-supplied resource.service.name come back. Contextual columns
+        # (events/links/attributes/resource) and the rest of the intrinsics never
+        # appear because the consume-layer merge isn't triggered.
+        assert set(parent_row.keys()) == set(TRACE_OPERATOR_CORE_FIELDS + ["service.name"])
+
+
+@pytest.mark.parametrize("attribute_backend", ["map", "json"])
+def test_trace_operator_scalar_limit(
+    signoz: types.SigNoz,
+    create_user_admin: None,  # pylint: disable=unused-argument
+    get_token: Callable[[str, str], str],
+    insert_traces: Callable[[list[Traces]], None],
+    attribute_backend: str,
+) -> None:
+    """
+    Setup:
+    Insert 4, 3, 2 and 1 spans for services limit-a..limit-d.
+
+    Tests:
+    1. A scalar trace operator grouped by service.name with limit=2 returns
+       only the top two groups by count.
+    """
+    now = get_attribute_backend_now(signoz, attribute_backend)
+
+    now = now.replace(second=0, microsecond=0)
+    span_counts = {"limit-a": 4, "limit-b": 3, "limit-c": 2, "limit-d": 1}
+
+    insert_traces(
+        [
+            Traces(
+                timestamp=now - timedelta(seconds=10),
+                duration=timedelta(seconds=1),
+                trace_id=TraceIdGenerator.trace_id(),
+                span_id=TraceIdGenerator.span_id(),
+                parent_span_id="",
+                name="scalar-limit",
+                kind=TracesKind.SPAN_KIND_SERVER,
+                status_code=TracesStatusCode.STATUS_CODE_OK,
+                status_message="",
+                resources={"service.name": service},
+                attributes={"operation.type": "scalar-limit"},
+            )
+            for service, count in span_counts.items()
+            for _ in range(count)
+        ]
+    )
+
+    token = get_token(USER_ADMIN_EMAIL, USER_ADMIN_PASSWORD)
+
+    response = make_query_request(
+        signoz,
+        token,
+        start_ms=int((now - timedelta(minutes=5)).timestamp() * 1000),
+        end_ms=int(now.timestamp() * 1000),
+        request_type=RequestType.SCALAR,
+        queries=[
+            {
+                "type": "builder_query",
+                "spec": {
+                    "name": "A",
+                    "signal": "traces",
+                    "disabled": True,
+                    "filter": {"expression": "operation.type = 'scalar-limit'"},
+                    "aggregations": [{"expression": "count()"}],
+                },
+            },
+            {
+                "type": "builder_trace_operator",
+                "spec": {
+                    "name": "C",
+                    "expression": "A",
+                    "aggregations": [{"expression": "count()"}],
+                    "groupBy": [{"name": "service.name", "fieldContext": "resource"}],
+                    "limit": 2,
+                },
+            },
+        ],
+    )
+
+    assert response.status_code == HTTPStatus.OK, response.text
+
+    result = find_named_result(response.json()["data"]["data"]["results"], "C")
+    assert result is not None, "trace_operator result C not found"
+    assert result["data"] == [["limit-a", 4], ["limit-b", 3]]

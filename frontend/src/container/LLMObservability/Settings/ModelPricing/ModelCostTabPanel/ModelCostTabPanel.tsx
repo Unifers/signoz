@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Button } from '@signozhq/ui/button';
 import { Input } from '@signozhq/ui/input';
-import { SelectSimple } from '@signozhq/ui/select';
+import { Select } from '@signozhq/ui/select';
 import { Plus, Search, X } from '@signozhq/icons';
 import { useListLLMPricingRules } from 'api/generated/services/llmpricingrules';
 import { type ListLLMPricingRulesParams } from 'api/generated/services/sigNoz.schemas';
@@ -66,7 +66,7 @@ function ModelCostTabPanel(): JSX.Element {
 		setPage(1);
 	};
 
-	const handleSourceChange = (value: string | string[]): void => {
+	const handleSourceChange = (value: string): void => {
 		void setSource(value as SourceFilter);
 		setPage(1);
 	};
@@ -103,7 +103,7 @@ function ModelCostTabPanel(): JSX.Element {
 			<div className={styles.filtersBar}>
 				<div className={styles.filtersBarLeft}>
 					<Input
-						className={styles.filtersBarSearch}
+						width={280}
 						placeholder="Search by model or provider"
 						value={search}
 						onChange={handleSearchChange}
@@ -113,19 +113,22 @@ function ModelCostTabPanel(): JSX.Element {
 								<Button
 									variant="ghost"
 									color="secondary"
-									size="icon"
-									prefix={<X size={14} />}
+									size="sm"
+									icon
 									onClick={clearSearch}
 									aria-label="Clear search"
 									testId="model-cost-search-clear"
-								/>
+								>
+									<X size={14} />
+								</Button>
 							) : undefined
 						}
 						testId="model-cost-search"
 					/>
-					<SelectSimple
-						className={styles.filtersBarSource}
+					<Select
+						width={160}
 						items={SOURCE_FILTER_OPTIONS}
+						placeholder="Filter by source"
 						value={source}
 						onChange={handleSourceChange}
 						testId="source-filter"
@@ -133,6 +136,7 @@ function ModelCostTabPanel(): JSX.Element {
 				</div>
 				{canManagePricing && (
 					<Button
+						size="md"
 						variant="solid"
 						color="primary"
 						prefix={<Plus size={14} />}
@@ -177,7 +181,6 @@ function ModelCostTabPanel(): JSX.Element {
 				<DeleteConfirmDialog
 					open
 					modelName={deletion.pendingDelete.modelName}
-					isDeleting={deletion.isDeleting}
 					onConfirm={deletion.confirmDelete}
 					onCancel={deletion.cancelDelete}
 				/>

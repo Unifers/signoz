@@ -1,0 +1,21 @@
+// Shrinks to the height left under the banner, but a short list stays compact
+// instead of filling it.
+.unpricedModelsTable {
+	--tanstack-table-row-height: 48px;
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+
+	:global(table) tbody tr {
+		cursor: default;
+	}
+}
+
+.unpricedModelsEmpty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 400px;
+	color: var(--l3-foreground);
+	font-size: var(--label-base-400-font-size);
+}

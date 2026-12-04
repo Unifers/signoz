@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react';
-import { matchPath, useHistory, useLocation } from 'react-router-dom';
 import {
 	ArrowLeft,
 	SolidAlertTriangle,
@@ -7,12 +6,15 @@ import {
 	Trash2,
 	RefreshCw,
 } from '@signozhq/icons';
+import { useAppLocation } from 'lib/router/useAppLocation';
+import { useAppNavigate } from 'lib/router/useAppNavigate';
+import { matchRoute } from 'lib/router/matchRoute';
 import { Button } from '@signozhq/ui/button';
-import { ConfirmDialog } from '@signozhq/ui/dialog';
+import { AlertDialog } from '@signozhq/ui/alert-dialog';
 import { Input } from '@signozhq/ui/input';
 import { Switch } from '@signozhq/ui/switch';
 import { Typography } from '@signozhq/ui/typography';
-import { RadioGroup, RadioGroupItem } from '@signozhq/ui/radio-group';
+import { RadioGroup } from '@signozhq/ui/radio-group';
 import { Skeleton, Select, Input as AntdInput } from 'antd';
 import ErrorInPlace from 'components/ErrorInPlace/ErrorInPlace';
 import ROUTES from 'constants/routes';
@@ -36,6 +38,7 @@ import { useServicesList } from 'hooks/useServicesList';
 
 import styles from './CreateEditRolePage.module.scss';
 import { BrandedPermission } from 'lib/authz/hooks/useAuthZ/types';
+import { AuthZGuardContent } from 'lib/authz/components/AuthZGuard/AuthZGuardContent';
 
 function authzCheckFn(
 	_props: object,
@@ -43,28 +46,19 @@ function authzCheckFn(
 ): BrandedPermission[] {
 	const match = router.matchPath<{ roleId: string }>(ROUTES.ROLE_DETAILS);
 	const roleId = match?.roleId ?? 'new';
-	const roleName = router.searchParams.get('name') ?? '';
 	const isCreateMode = roleId === 'new';
 
 	if (isCreateMode) {
 		return [RoleCreatePermission];
 	}
-	if (roleName) {
-		return [
-			buildRoleReadPermission(roleName),
-			buildRoleUpdatePermission(roleName),
-		];
-	}
 	return [];
 }
 
 function CreateEditRolePageContent(): JSX.Element {
-	const history = useHistory();
-	const { pathname } = useLocation();
+	const navigate = useAppNavigate();
+	const { pathname } = useAppLocation();
 	const urlQuery = useUrlQuery();
-	const match = matchPath<{ roleId: string }>(pathname, {
-		path: ROUTES.ROLE_DETAILS,
-	});
+	const match = matchRoute<'roleId'>(pathname, ROUTES.ROLE_DETAILS);
 	const roleId = match?.params?.roleId ?? 'new';
 	const roleName = urlQuery.get('name') ?? '';
 	const [hasJsonError, setHasJsonError] = useState(false);
@@ -103,16 +97,16 @@ function CreateEditRolePageContent(): JSX.Element {
 		if (success) {
 			allowNextNavigation();
 			if (isCreateMode) {
-				history.push(ROUTES.ROLES_SETTINGS);
+				navigate(ROUTES.ROLES_SETTINGS);
 			} else {
 				const viewUrl = `${ROUTES.ROLE_DETAILS.replace(':roleId', roleId)}?name=${encodeURIComponent(roleName)}`;
-				history.push(viewUrl);
+				navigate(viewUrl);
 			}
 		}
 	}, [
 		handleSave,
 		allowNextNavigation,
-		history,
+		navigate,
 		hasJsonError,
 		isCreateMode,
 		roleId,
@@ -173,17 +167,27 @@ function CreateEditRolePageContent(): JSX.Element {
 				<div className={styles.createEditRolePageHeader}>
 					<div className={styles.createEditRolePageHeaderLeft}>
 						<Button
+							size="md"
 							variant="ghost"
 							color="secondary"
 							onClick={handleCancel}
-							data-testid="cancel-button"
-							className={styles.backButton}
+							testId="cancel-button"
+							icon
+							aria-label="Back"
 						>
 							<ArrowLeft size={16} />
 						</Button>
-						<Typography.Title level={3}>
+						<Typography
+							variant="label"
+							size="large"
+							weight="bold"
+							color="inherit"
+							as="h3"
+							marginY={4}
+							textOverflow="wrap"
+						>
 							{isCreateMode ? 'Create Role' : 'Edit Role'}
-						</Typography.Title>
+						</Typography>
 					</div>
 				</div>
 
@@ -206,7 +210,7 @@ function CreateEditRolePageContent(): JSX.Element {
 		);
 	}
 
-	if ((isLoading && !isCreateMode) || isFeatureGateLoading) {
+	if (isFeatureGateLoading) {
 		return (
 			<div className={styles.createEditRolePage}>
 				<Skeleton active paragraph={{ rows: 8 }} />
@@ -214,32 +218,18 @@ function CreateEditRolePageContent(): JSX.Element {
 		);
 	}
 
-	if (loadError) {
-		return (
-			<div
-				className={styles.createEditRolePage}
-				data-testid="create-edit-role-page"
-			>
-				<div className={styles.createEditRolePageHeader}>
-					<div className={styles.createEditRolePageHeaderLeft}>
-						<Button
-							variant="ghost"
-							color="secondary"
-							onClick={handleCancel}
-							disabled={isSaving}
-							data-testid="cancel-button"
-							className={styles.backButton}
-						>
-							<ArrowLeft size={16} />
-						</Button>
-						<Typography.Title level={3}>Failed to load role</Typography.Title>
-					</div>
-				</div>
+	const title = isCreateMode
+		? 'Create Role'
+		: `Role - ${
+				formData.name || (isLoading ? 'Loading role...' : 'Failed to load role')
+			}`;
 
-				<ErrorInPlace error={loadError} data-testid="role-load-error-banner" />
-			</div>
-		);
-	}
+	const canCheckRolePermissions = !isCreateMode && !!roleName;
+
+	const saveChecks = isCreateMode
+		? [RoleCreatePermission]
+		: [buildRoleReadPermission(roleName), buildRoleUpdatePermission(roleName)];
+	const isSaveCheckEnabled = isCreateMode || canCheckRolePermissions;
 
 	return (
 		<div
@@ -249,37 +239,51 @@ function CreateEditRolePageContent(): JSX.Element {
 			<div className={styles.createEditRolePageHeader}>
 				<div className={styles.createEditRolePageHeaderLeft}>
 					<Button
+						size="md"
 						variant="ghost"
 						color="secondary"
 						onClick={handleCancel}
 						disabled={isSaving}
-						data-testid="cancel-button"
-						className={styles.backButton}
+						disabledTooltip="Wait for the save to finish"
+						testId="cancel-button"
+						icon
+						aria-label="Back"
 					>
 						<ArrowLeft size={16} />
 					</Button>
-					<Typography.Title level={3}>
-						{isCreateMode
-							? 'Create Role'
-							: `Role - ${formData.name || 'Loading role...'}`}
-					</Typography.Title>
+					<Typography
+						variant="label"
+						size="large"
+						weight="bold"
+						color="inherit"
+						as="h3"
+						marginY={4}
+						textOverflow="wrap"
+					>
+						{title}
+					</Typography>
 				</div>
 
 				<div className={styles.createEditRolePageActions}>
 					{hasUnsavedChanges && (
 						<div className={styles.unsavedIndicator}>
 							<span className={styles.unsavedDot} />
-							<Typography as="span" size="base" className={styles.unsavedText}>
+							<Typography
+								variant="paragraph"
+								size="base"
+								weight="regular"
+								color="primary"
+								as="span"
+								textOverflow="wrap"
+							>
 								Unsaved changes
 							</Typography>
 						</div>
 					)}
 					<AuthZButton
-						checks={
-							isCreateMode
-								? [RoleCreatePermission]
-								: [buildRoleUpdatePermission(roleName)]
-						}
+						size="md"
+						checks={saveChecks}
+						authZEnabled={isSaveCheckEnabled}
 						variant="solid"
 						color="primary"
 						onClick={handleSaveAndNavigate}
@@ -292,315 +296,372 @@ function CreateEditRolePageContent(): JSX.Element {
 				</div>
 			</div>
 
-			{saveError && (
-				<ErrorInPlace
-					error={saveError}
-					height="auto"
-					data-testid="save-error-banner"
-					padding={0}
-					bordered={true}
-					className={styles.errorInPlaceContainer}
-				/>
-			)}
-
-			<div className={styles.createEditRolePageContent}>
-				<div className={styles.createEditRolePageForm}>
-					<div className={styles.formRow}>
-						{isCreateMode ? (
-							<div className={styles.formField}>
-								<label htmlFor="role-name" className={styles.formLabel}>
-									Name
-								</label>
-								<Input
-									id="role-name"
-									value={formData.name}
-									onChange={(e): void => handleFormChange('name', e.target.value)}
-									placeholder="my-custom-role"
-									data-testid="role-name-input"
-								/>
-							</div>
-						) : null}
-						<div className={styles.formField}>
-							<label htmlFor="role-description" className={styles.formLabel}>
-								Description
-							</label>
-							<Input
-								id="role-description"
-								value={formData.description}
-								onChange={(e): void => handleFormChange('description', e.target.value)}
-								placeholder="Custom role for the support team"
-								data-testid="role-description-input"
-							/>
-						</div>
+			<AuthZGuardContent
+				checks={canCheckRolePermissions ? [buildRoleReadPermission(roleName)] : []}
+				fallbackOnLoading={
+					<div
+						className={styles.createEditRolePage}
+						data-testid="role-editor-loading"
+					>
+						<Skeleton active paragraph={{ rows: 8 }} />
 					</div>
-				</div>
-
-				<div className={styles.projectSection}>
-					<div className={styles.projectSectionHeader}>
-						<div>
-							<Typography.Title level={4} style={{ margin: 0 }}>
-								Service-Scoped Access Controls
-							</Typography.Title>
-							<Typography
-								style={{ color: '#8c9ba5', fontSize: '13px', marginTop: '4px' }}
-							>
-								Configure service-specific APM, Traces, Logs, and Alerts permissions for
-								this role.
-							</Typography>
-						</div>
-						<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-							<Button
-								variant="outlined"
-								color="secondary"
-								onClick={(): void => {
-									void refetchServices();
-								}}
-								disabled={isFetchingServices}
-								data-testid="refresh-services-button"
-								title="Refetch services discovered from recent logs and traces"
-							>
-								<RefreshCw
-									size={14}
-									style={{ marginRight: '6px' }}
-									className={isFetchingServices ? 'animate-spin' : ''}
-								/>
-								{isFetchingServices ? 'Refreshing...' : 'Refresh Services'}
-							</Button>
-							<Button
-								variant="outlined"
-								color="secondary"
-								onClick={addServicePermission}
-								data-testid="add-project-permission-button"
-							>
-								<Plus size={14} style={{ marginRight: '6px' }} />
-								Add Service Scope
-							</Button>
-						</div>
-					</div>
-
-					{projectPermissions.length === 0 ? (
+				}
+			>
+				<>
+					{isLoading && (
 						<div
-							style={{
-								color: '#8c9ba5',
-								fontSize: '13px',
-								textAlign: 'center',
-								padding: '24px 0',
-							}}
+							className={styles.createEditRolePage}
+							data-testid="role-editor-loading"
 						>
-							No service-scoped permissions defined. This role will have standard
-							workspace-wide access.
+							<Skeleton active paragraph={{ rows: 8 }} />
 						</div>
-					) : (
-						<div className={styles.projectRowList}>
-							{projectPermissions.length > 0 && (
-								<div className={styles.projectGridHeader}>
-									<div>Service Name</div>
-									<div>Access Controls</div>
-									<div />
-								</div>
-							)}
-							{projectPermissions.map((item, index) => (
-								<div key={index} className={styles.projectRow}>
-									<div className={styles.projectRowGrid}>
-										<div className={styles.projectCell}>
-											<span className={styles.projectCellLabel}>Service Name</span>
-											<Select
-												showSearch
-												value={item.project}
-												onChange={(val): void =>
-													updateServicePermission(index, { project: val })
-												}
-												filterOption={(input, option): boolean =>
-													String(option?.children || '')
-														.toLowerCase()
-														.includes(input.toLowerCase())
-												}
-												style={{ width: '100%', minWidth: '100px' }}
-											>
-												{availableServices.map((proj) => (
-													<Select.Option key={proj} value={proj}>
-														{proj}
-													</Select.Option>
-												))}
-											</Select>
-										</div>
+					)}
 
-										<div className={styles.permissionsCol}>
-											<div
-												className={styles.permissionsRow}
-												style={{ marginBottom: '10px', marginLeft: '20px' }}
-											>
-												<div className={styles.permissionField}>
-													<span className={styles.permissionLabel}>APM</span>
+					{loadError && (
+						<ErrorInPlace
+							error={loadError}
+							height="auto"
+							data-testid="role-load-error-banner"
+							padding={0}
+							bordered={true}
+							className={styles.errorInPlaceContainer}
+						/>
+					)}
+
+					{saveError && (
+						<ErrorInPlace
+							error={saveError}
+							height="auto"
+							data-testid="save-error-banner"
+							padding={0}
+							bordered={true}
+							className={styles.errorInPlaceContainer}
+						/>
+					)}
+
+					<div className={styles.createEditRolePageContent}>
+						<div className={styles.createEditRolePageForm}>
+							<div className={styles.formRow}>
+								{isCreateMode ? (
+									<div className={styles.formField}>
+										<label htmlFor="role-name" className={styles.formLabel}>
+											Name
+										</label>
+										<Input
+											id="role-name"
+											value={formData.name}
+											onChange={(e): void => handleFormChange('name', e.target.value)}
+											placeholder="my-custom-role"
+											testId="role-name-input"
+										/>
+									</div>
+								) : null}
+								<div className={styles.formField}>
+									<label htmlFor="role-description" className={styles.formLabel}>
+										Description
+									</label>
+									<Input
+										id="role-description"
+										value={formData.description}
+										onChange={(e): void =>
+											handleFormChange('description', e.target.value)
+										}
+										placeholder="Custom role for the support team"
+										testId="role-description-input"
+									/>
+								</div>
+							</div>
+						</div>
+
+						<div className={styles.createEditRolePageDivider} />
+
+						<div className={styles.projectSection}>
+							<div className={styles.projectSectionHeader}>
+								<div>
+									<Typography
+										variant="label"
+										size="large"
+										weight="bold"
+										color="inherit"
+										as="h4"
+										textOverflow="wrap"
+									>
+										Service-Scoped Access Controls
+									</Typography>
+									<Typography
+										variant="paragraph"
+										size="small"
+										weight="regular"
+										color="secondary"
+										as="p"
+										textOverflow="wrap"
+									>
+										Configure service-specific APM, Traces, Logs, and Alerts permissions
+										for this role.
+									</Typography>
+								</div>
+								<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+									<Button
+										size="md"
+										variant="outlined"
+										color="secondary"
+										onClick={(): void => {
+											void refetchServices();
+										}}
+										loading={isFetchingServices}
+										prefix={<RefreshCw size={14} />}
+										testId="refresh-services-button"
+									>
+										{isFetchingServices ? 'Refreshing...' : 'Refresh Services'}
+									</Button>
+									<Button
+										size="md"
+										variant="outlined"
+										color="secondary"
+										onClick={addServicePermission}
+										prefix={<Plus size={14} />}
+										testId="add-project-permission-button"
+									>
+										Add Service Scope
+									</Button>
+								</div>
+							</div>
+
+							{projectPermissions.length === 0 ? (
+								<div
+									style={{
+										color: '#8c9ba5',
+										fontSize: '13px',
+										textAlign: 'center',
+										padding: '24px 0',
+									}}
+								>
+									No service-scoped permissions defined. This role will have standard
+									workspace-wide access.
+								</div>
+							) : (
+								<div className={styles.projectRowList}>
+									{projectPermissions.length > 0 && (
+										<div className={styles.projectGridHeader}>
+											<div>Service Name</div>
+											<div>Access Controls</div>
+											<div />
+										</div>
+									)}
+									{projectPermissions.map((item, index) => (
+										<div key={index} className={styles.projectRow}>
+											<div className={styles.projectRowGrid}>
+												<div className={styles.projectCell}>
+													<span className={styles.projectCellLabel}>Service Name</span>
 													<Select
-														value={item.apm}
+														showSearch
+														value={item.project}
 														onChange={(val): void =>
-															updateServicePermission(index, { apm: val })
+															updateServicePermission(index, { project: val })
 														}
-														style={{ width: '160px' }}
+														filterOption={(input, option): boolean =>
+															String(option?.children || '')
+																.toLowerCase()
+																.includes(input.toLowerCase())
+														}
+														style={{ width: '100%', minWidth: '100px' }}
 													>
-														<Select.Option value="none">None</Select.Option>
-														<Select.Option value="read">Read</Select.Option>
-														<Select.Option value="write">Read & Write</Select.Option>
+														{availableServices.map((proj) => (
+															<Select.Option key={proj} value={proj}>
+																{proj}
+															</Select.Option>
+														))}
 													</Select>
 												</div>
 
-												<div className={styles.permissionField}>
-													<span className={styles.permissionLabel}>Traces</span>
-													<Select
-														value={item.traces}
-														onChange={(val): void =>
-															updateServicePermission(index, { traces: val })
-														}
-														style={{ width: '160px' }}
+												<div className={styles.permissionsCol}>
+													<div
+														className={styles.permissionsRow}
+														style={{ marginBottom: '10px', marginLeft: '20px' }}
 													>
-														<Select.Option value="none">None</Select.Option>
-														<Select.Option value="read">Read</Select.Option>
-														<Select.Option value="write">Read & Write</Select.Option>
-													</Select>
+														<div className={styles.permissionField}>
+															<span className={styles.permissionLabel}>APM</span>
+															<Select
+																value={item.apm}
+																onChange={(val): void =>
+																	updateServicePermission(index, { apm: val })
+																}
+																style={{ width: '160px' }}
+															>
+																<Select.Option value="none">None</Select.Option>
+																<Select.Option value="read">Read</Select.Option>
+																<Select.Option value="write">Read & Write</Select.Option>
+															</Select>
+														</div>
+
+														<div className={styles.permissionField}>
+															<span className={styles.permissionLabel}>Traces</span>
+															<Select
+																value={item.traces}
+																onChange={(val): void =>
+																	updateServicePermission(index, { traces: val })
+																}
+																style={{ width: '160px' }}
+															>
+																<Select.Option value="none">None</Select.Option>
+																<Select.Option value="read">Read</Select.Option>
+																<Select.Option value="write">Read & Write</Select.Option>
+															</Select>
+														</div>
+													</div>
+
+													<div
+														className={styles.permissionsRow}
+														style={{ marginLeft: '20px' }}
+													>
+														<div className={styles.permissionField}>
+															<span className={styles.permissionLabel}>Alerts</span>
+															<Select
+																value={item.alerts || 'none'}
+																onChange={(val): void =>
+																	updateServicePermission(index, { alerts: val })
+																}
+																style={{ width: '160px' }}
+															>
+																<Select.Option value="none">None</Select.Option>
+																<Select.Option value="read">Read</Select.Option>
+																<Select.Option value="write">Read & Write</Select.Option>
+															</Select>
+														</div>
+
+														<div className={styles.permissionField}>
+															<span>External APIs</span>
+															<Switch
+																color="primary"
+																textPlacement="right"
+																value={item.externalApi === 'read'}
+																onChange={(checked): void =>
+																	updateServicePermission(index, {
+																		externalApi: checked ? 'read' : 'none',
+																	})
+																}
+															/>
+														</div>
+
+														<div className={styles.permissionField}>
+															<span>Logs</span>
+															<Switch
+																color="primary"
+																textPlacement="right"
+																value={item.logs === 'read'}
+																onChange={(checked): void => {
+																	updateServicePermission(index, {
+																		logs: checked ? 'read' : 'none',
+																		logScope: checked
+																			? item.logScope || { type: 'all' }
+																			: undefined,
+																	});
+																}}
+															/>
+														</div>
+													</div>
+												</div>
+
+												<div className={styles.deleteCell}>
+													<Button
+														size="md"
+														variant="link"
+														color="danger"
+														icon
+														aria-label="Remove Service Scope"
+														onClick={(): void => removeServicePermission(index)}
+														testId={`remove-service-scope-${index}`}
+													>
+														<Trash2 size={14} />
+													</Button>
 												</div>
 											</div>
 
-											<div
-												className={styles.permissionsRow}
-												style={{ marginLeft: '20px' }}
-											>
-												<div className={styles.permissionField}>
-													<span className={styles.permissionLabel}>Alerts</span>
-													<Select
-														value={item.alerts || 'none'}
-														onChange={(val): void =>
-															updateServicePermission(index, { alerts: val })
-														}
-														style={{ width: '160px' }}
-													>
-														<Select.Option value="none">None</Select.Option>
-														<Select.Option value="read">Read</Select.Option>
-														<Select.Option value="write">Read & Write</Select.Option>
-													</Select>
-												</div>
-
-												<div className={styles.permissionField}>
-													<span>External APIs</span>
-													<Switch
-														value={item.externalApi === 'read'}
-														onChange={(checked): void =>
+											{item.logs === 'read' && (
+												<div className={styles.logScopeSection}>
+													<span className={styles.logScopeLabel}>Log Scope:</span>
+													<RadioGroup
+														color="primary"
+														items={[
+															{ label: 'All Log Types', value: 'all' },
+															{ label: 'Specific Log Type', value: 'specific' },
+														]}
+														value={item.logScope?.type || 'all'}
+														onChange={(value): void => {
+															const scopeType = value as 'all' | 'specific';
 															updateServicePermission(index, {
-																externalApi: checked ? 'read' : 'none',
-															})
-														}
-													/>
-												</div>
-
-												<div className={styles.permissionField}>
-													<span>Logs</span>
-													<Switch
-														value={item.logs === 'read'}
-														onChange={(checked): void => {
-															updateServicePermission(index, {
-																logs: checked ? 'read' : 'none',
-																logScope: checked
-																	? item.logScope || { type: 'all' }
-																	: undefined,
+																logScope: {
+																	type: scopeType,
+																	value:
+																		scopeType === 'specific'
+																			? item.logScope?.value || ''
+																			: undefined,
+																},
 															});
 														}}
 													/>
-												</div>
-											</div>
-										</div>
 
-										<div className={styles.deleteCell}>
-											<Button
-												variant="outlined"
-												color="destructive"
-												onClick={(): void => removeServicePermission(index)}
-												className={styles.deleteButton}
-												title="Remove Service Scope"
-											>
-												<Trash2 size={14} />
-											</Button>
-										</div>
-									</div>
-
-									{item.logs === 'read' && (
-										<div className={styles.logScopeSection}>
-											<span className={styles.logScopeLabel}>Log Scope:</span>
-											<RadioGroup
-												value={item.logScope?.type || 'all'}
-												onChange={(value): void => {
-													const scopeType = value as 'all' | 'specific';
-													updateServicePermission(index, {
-														logScope: {
-															type: scopeType,
-															value:
-																scopeType === 'specific'
-																	? item.logScope?.value || ''
-																	: undefined,
-														},
-													});
-												}}
-											>
-												<RadioGroupItem value="all">All Log Types</RadioGroupItem>
-												<RadioGroupItem value="specific">Specific Log Type</RadioGroupItem>
-											</RadioGroup>
-
-											{item.logScope?.type === 'specific' && (
-												<div className={styles.logScopeInputWrapper}>
-													<AntdInput
-														placeholder="e.g. nginx-access, application-json"
-														value={item.logScope.value || ''}
-														onChange={(e): void =>
-															updateServicePermission(index, {
-																logScope: { type: 'specific', value: e.target.value },
-															})
-														}
-														style={{ width: '250px' }}
-													/>
+													{item.logScope?.type === 'specific' && (
+														<div className={styles.logScopeInputWrapper}>
+															<AntdInput
+																placeholder="e.g. nginx-access, application-json"
+																value={item.logScope.value || ''}
+																onChange={(e): void =>
+																	updateServicePermission(index, {
+																		logScope: { type: 'specific', value: e.target.value },
+																	})
+																}
+																style={{ width: '250px' }}
+															/>
+														</div>
+													)}
 												</div>
 											)}
 										</div>
-									)}
+									))}
 								</div>
-							))}
+							)}
 						</div>
-					)}
-				</div>
 
-				<div className={styles.createEditRolePageDivider} />
+						<div className={styles.createEditRolePageDivider} />
 
-				<PermissionEditor
-					resources={resources}
-					mode={editorMode}
-					onModeChange={setEditorMode}
-					onResourceChange={setResources}
-					onJsonValidityChange={setHasJsonError}
-					isLoading={isLoading}
-					validationErrors={validationErrors}
-				/>
-			</div>
+						<PermissionEditor
+							resources={resources}
+							mode={editorMode}
+							onModeChange={setEditorMode}
+							onResourceChange={setResources}
+							onJsonValidityChange={setHasJsonError}
+							isLoading={isLoading}
+							validationErrors={validationErrors}
+						/>
+					</div>
+				</>
+			</AuthZGuardContent>
 
-			<ConfirmDialog
+			<AlertDialog
 				open={isBlocked}
-				onOpenChange={(next): void => {
-					if (!next) {
-						cancelNavigation();
-					}
-				}}
 				title="Discard unsaved changes?"
 				titleIcon={<SolidAlertTriangle size={14} color="#fdd600" />}
 				confirmText="Discard"
-				confirmColor="destructive"
+				color="danger"
 				cancelText="Keep editing"
 				onConfirm={confirmNavigation}
 				onCancel={cancelNavigation}
-				data-testid="discard-changes-dialog"
+				testId="discard-changes-dialog"
 			>
-				<Typography>
+				<Typography
+					variant="paragraph"
+					size="base"
+					weight="regular"
+					color="inherit"
+					as="span"
+					textOverflow="wrap"
+				>
 					{isCreateMode
 						? 'This new role will not be created.'
 						: 'Your unsaved changes will be lost.'}
 				</Typography>
-			</ConfirmDialog>
+			</AlertDialog>
 		</div>
 	);
 }
@@ -608,7 +669,7 @@ function CreateEditRolePageContent(): JSX.Element {
 export default withAuthZPage(CreateEditRolePageContent, {
 	checks: authzCheckFn,
 	fallbackOnLoading: (
-		<div className={styles.createEditRolePage}>
+		<div className={styles.createEditRolePage} data-testid="role-editor-loading">
 			<Skeleton active paragraph={{ rows: 8 }} />
 		</div>
 	),

@@ -220,7 +220,7 @@ func TestPrepareContent(t *testing.T) {
 		alerts := []*types.Alert{
 			{
 				Alert: model.Alert{
-					Labels: model.LabelSet{"alertname": "test"},
+					Labels:   model.LabelSet{"alertname": "test"},
 					StartsAt: time.Now(),
 					EndsAt:   time.Now().Add(time.Hour),
 				},

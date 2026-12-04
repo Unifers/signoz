@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Info } from '@signozhq/icons';
 import { Input } from '@signozhq/ui/input';
 import { Switch } from '@signozhq/ui/switch';
-import { Flex, Form, Space, Tooltip } from 'antd';
+import { Form, Tooltip } from 'antd';
+import Space from 'periscope/components/Space/Space';
+import Flex from 'periscope/components/Flex/Flex';
 import { ProcessorData } from 'types/api/pipeline/def';
 
 import { PREDEFINED_MAPPING } from '../config';
@@ -60,7 +62,13 @@ function JsonFlattening({
 				initialValue={isAdd ? true : selectedProcessorData?.enable_paths}
 			>
 				<Space>
-					<Switch value={enablePaths} onChange={handleEnablePathsChange} />
+					<Switch
+						color="primary"
+						textPlacement="right"
+						testId="enable-paths-switch"
+						value={!!enablePaths}
+						onChange={handleEnablePathsChange}
+					/>
 					Enable Paths
 				</Space>
 			</Form.Item>
@@ -71,13 +79,18 @@ function JsonFlattening({
 					label="Path Prefix"
 					initialValue={selectedProcessorData?.path_prefix}
 				>
-					<Input placeholder="Path Prefix" />
+					<Input placeholder="Path Prefix" testId="path-prefix-input" />
 				</Form.Item>
 			)}
 
 			<Form.Item className="json-flattening-form__item">
 				<Space>
-					<Switch value={enableMapping} onChange={handleEnableMappingChange} />
+					<Switch
+						color="primary"
+						textPlacement="right"
+						value={enableMapping}
+						onChange={handleEnableMappingChange}
+					/>
 					<Flex gap="8px" align="center">
 						Enable Mapping
 						<Tooltip title="The order of filled keys will determine the priority of keys i.e. earlier keys have higher precedence">

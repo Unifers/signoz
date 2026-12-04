@@ -23,9 +23,10 @@ import emptyStateUrl from 'assets/Icons/emptyState.svg';
 import cx from 'classnames';
 import QuerySearch from 'components/QueryBuilderV2/QueryV2/QuerySearch/QuerySearch';
 import QueryCancelledPlaceholder from 'components/QueryCancelledPlaceholder';
-import QuickFilters from 'components/QuickFilters/QuickFilters';
+import QuickFiltersLayout from 'components/QuickFilters/QuickFiltersLayout/QuickFiltersLayout';
+import { useSignalFieldApis } from 'components/QuickFilters/hooks/useSignalFieldApis';
 import HeaderRightSection from 'components/HeaderRightSection/HeaderRightSection';
-import { QuickFiltersSource, SignalType } from 'components/QuickFilters/types';
+import { QuickFiltersSource } from 'components/QuickFilters/types';
 import { v4 as uuid } from 'uuid';
 import { QueryParams } from 'constants/query';
 import { initialQueriesMap, PANEL_TYPES } from 'constants/queryBuilder';
@@ -88,8 +89,8 @@ function ReceivedApiPage(): JSX.Element {
 	const { handleChangeQueryData } = useQueryOperations({
 		index: 0,
 		query,
-		entityVersion: '',
 	});
+	const quickFilterFieldApis = useSignalFieldApis();
 
 	const compositeData = useGetCompositeQueryParam();
 	const [isCancelled, setIsCancelled] = useState(false);
@@ -361,20 +362,20 @@ function ReceivedApiPage(): JSX.Element {
 				render: (status: 'success' | 'warning' | 'error'): JSX.Element => {
 					if (status === 'error') {
 						return (
-							<Badge color="error" variant="outline">
+							<Badge color="danger" variant="outlined">
 								Error
 							</Badge>
 						);
 					}
 					if (status === 'warning') {
 						return (
-							<Badge color="warning" variant="outline">
+							<Badge color="warning" variant="outlined">
 								Warning
 							</Badge>
 						);
 					}
 					return (
-						<Badge color="success" variant="outline">
+						<Badge color="success" variant="outlined">
 							Success
 						</Badge>
 					);
@@ -409,7 +410,7 @@ function ReceivedApiPage(): JSX.Element {
 				key: 'serviceName',
 				width: '14%',
 				render: (serviceName: string): JSX.Element => (
-					<Badge color="robin" className="service-badge">
+					<Badge color="primary" variant="solid">
 						{serviceName}
 					</Badge>
 				),
@@ -589,26 +590,17 @@ function ReceivedApiPage(): JSX.Element {
 	const tableData = receivedApisData || [];
 
 	return (
-		<div
-			className={cx('api-monitoring-page', 'received-api-board-page', {
-				'filter-visible': showQuickFilters,
-			})}
+		<QuickFiltersLayout
+			className={cx('api-monitoring-explorer', 'received-api-board-page')}
+			showFilters={showQuickFilters}
+			onToggleFilters={(): void => setShowQuickFilters((visible) => !visible)}
+			quickFilterProps={{
+				className: 'qf-api-monitoring',
+				quickFilterSource: QuickFiltersSource.API_MONITORING,
+				showQueryName: false,
+				useFieldApis: quickFilterFieldApis,
+			}}
 		>
-			{showQuickFilters && (
-				<section className="api-quick-filter-left-section">
-					<QuickFilters
-						className="qf-api-monitoring"
-						source={QuickFiltersSource.API_MONITORING}
-						signal={SignalType.API_MONITORING}
-						showFilterCollapse={true}
-						showQueryName={false}
-						handleFilterVisibilityChange={(): void => {
-							setShowQuickFilters(false);
-						}}
-					/>
-				</section>
-			)}
-
 			<section className={cx('api-module-right-section')}>
 				<div
 					className="external-api-header-bar"
@@ -908,7 +900,7 @@ function ReceivedApiPage(): JSX.Element {
 				globalTimeRange={{ startTime: minTime, endTime: maxTime }}
 				filterExpression={debouncedFilterExpression}
 			/>
-		</div>
+		</QuickFiltersLayout>
 	);
 }
 

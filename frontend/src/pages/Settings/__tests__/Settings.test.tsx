@@ -1,5 +1,6 @@
 import React from 'react';
 import SettingsPage from 'pages/Settings/Settings';
+import type { IAppContext } from 'providers/App/types';
 import { render, screen, within } from 'tests/test-utils';
 import { LicensePlatform } from 'types/api/licensesV3/getActive';
 import { USER_ROLES } from 'types/roles';
@@ -8,12 +9,6 @@ jest.mock('components/MarkdownRenderer/MarkdownRenderer', () => ({
 	__esModule: true,
 	default: ({ children }: { children: React.ReactNode }): React.ReactNode =>
 		children,
-}));
-
-jest.mock('lib/history', () => ({
-	push: jest.fn(),
-	listen: jest.fn(() => jest.fn()),
-	location: { pathname: '/settings', search: '' },
 }));
 
 const getCloudAdminOverrides = (): any => ({
@@ -44,7 +39,6 @@ describe('SettingsPage nav sections', () => {
 			'settings-page-sidenav',
 			'workspace',
 			'account',
-			'notification-channels',
 			'billing',
 			'roles',
 			'members',
@@ -55,6 +49,12 @@ describe('SettingsPage nav sections', () => {
 			'host-resources',
 		])('renders "%s" element', (id) => {
 			expect(screen.getByTestId(id)).toBeInTheDocument();
+		});
+
+		it('does not render "notification-channels" element', () => {
+			expect(
+				screen.queryByTestId('notification-channels'),
+			).not.toBeInTheDocument();
 		});
 
 		it.each(['Identity & Access', 'Authentication', 'System & Infrastructure'])(
@@ -74,19 +74,16 @@ describe('SettingsPage nav sections', () => {
 			});
 		});
 
-		it.each(['workspace', 'account', 'roles', 'service-accounts'])(
+		it.each(['workspace', 'account', 'roles', 'service-accounts', 'billing'])(
 			'renders "%s" element',
 			(id) => {
 				expect(screen.getByTestId(id)).toBeInTheDocument();
 			},
 		);
 
-		it.each(['billing', 'host-resources'])(
-			'does not render "%s" element',
-			(id) => {
-				expect(screen.queryByTestId(id)).not.toBeInTheDocument();
-			},
-		);
+		it('does not render "host-resources" element', () => {
+			expect(screen.queryByTestId('host-resources')).not.toBeInTheDocument();
+		});
 
 		it('renders "mcp-server" element', () => {
 			expect(screen.getByTestId('mcp-server')).toBeInTheDocument();
@@ -115,16 +112,52 @@ describe('SettingsPage nav sections', () => {
 		});
 	});
 
+	describe('Workspace blocked', () => {
+		const blockedOverrides = (): Partial<IAppContext> => ({
+			...getCloudAdminOverrides(),
+			trialInfo: {
+				trialStart: -1,
+				trialEnd: -1,
+				onTrial: false,
+				workSpaceBlock: true,
+				trialConvertedToSubscription: false,
+				gracePeriodEnd: -1,
+			},
+		});
+
+		it('shows Members and Billing but not Roles to a viewer', () => {
+			render(<SettingsPage />, undefined, {
+				role: USER_ROLES.VIEWER,
+				appContextOverrides: blockedOverrides(),
+				initialRoute: '/settings',
+			});
+
+			expect(screen.getByTestId('members')).toBeInTheDocument();
+			expect(screen.getByTestId('billing')).toBeInTheDocument();
+			expect(screen.queryByTestId('roles')).not.toBeInTheDocument();
+		});
+
+		it('keeps Account out of the viewer nav', () => {
+			render(<SettingsPage />, undefined, {
+				role: USER_ROLES.VIEWER,
+				appContextOverrides: blockedOverrides(),
+				initialRoute: '/settings',
+			});
+
+			expect(screen.queryByTestId('account')).not.toBeInTheDocument();
+		});
+	});
+
 	describe('section structure', () => {
 		it('renders items in correct sections for cloud admin', () => {
-			const { container } = render(<SettingsPage />, undefined, {
+			render(<SettingsPage />, undefined, {
 				role: USER_ROLES.ADMIN,
 				appContextOverrides: getCloudAdminOverrides(),
 				initialRoute: '/settings',
 			});
 
-			const sidenav = within(container).getByTestId('settings-page-sidenav');
-			const sections = sidenav.querySelectorAll('.settings-nav-section');
+			const sidenav = screen.getByTestId('settings-page-sidenav');
+			const sections = within(sidenav).getAllByTestId(/^settings-nav-section-/);
 
 			// Should have at least 2 sections (general + identity-access) for cloud admin
 			expect(sections.length).toBeGreaterThanOrEqual(2);

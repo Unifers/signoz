@@ -24,22 +24,29 @@ function PricingFields({
 	return (
 		<div className={cx(styles.drawerSection, styles.drawerSurface)}>
 			<div className={styles.drawerSurfaceHead}>
-				<Typography.Text size="base" weight="bold">
-					Pricing (per 1M tokens, USD)
-				</Typography.Text>
+				<span className={styles.fieldLabel}>Pricing (per 1M tokens, USD)</span>
 
 				{isReadOnly && (
 					<span className={styles.managedLabel} data-testid="drawer-readonly-label">
 						<Lock size={12} />
 
-						<Typography.Text color="muted">Read-only</Typography.Text>
+						<Typography
+							variant="paragraph"
+							size="base"
+							weight="regular"
+							color="secondary"
+							as="span"
+							textOverflow="wrap"
+						>
+							Read-only
+						</Typography>
 					</span>
 				)}
 			</div>
 			<div className={styles.pricingGrid}>
 				<div className={styles.pricingField}>
-					<label htmlFor="input-cost">
-						Input cost{' '}
+					<label htmlFor="input-cost" className={styles.fieldLabel}>
+						Input Cost{' '}
 						<span className={styles.required} aria-hidden="true">
 							*
 						</span>
@@ -51,6 +58,7 @@ function PricingFields({
 						required
 						value={pricing.input ?? ''}
 						disabled={isReadOnly}
+						disabledTooltip={undefined}
 						onChange={(e): void =>
 							onChange({ input: parsePricingAmount(e.target.value) })
 						}
@@ -58,8 +66,8 @@ function PricingFields({
 					/>
 				</div>
 				<div className={styles.pricingField}>
-					<label htmlFor="output-cost">
-						Output cost{' '}
+					<label htmlFor="output-cost" className={styles.fieldLabel}>
+						Output Cost{' '}
 						<span className={styles.required} aria-hidden="true">
 							*
 						</span>
@@ -71,6 +79,7 @@ function PricingFields({
 						required
 						value={pricing.output ?? ''}
 						disabled={isReadOnly}
+						disabledTooltip={undefined}
 						onChange={(e): void =>
 							onChange({ output: parsePricingAmount(e.target.value) })
 						}

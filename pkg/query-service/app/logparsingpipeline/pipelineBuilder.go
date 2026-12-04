@@ -144,6 +144,11 @@ func getOperators(ops []pipelinetypes.PipelineOperator) ([]pipelinetypes.Pipelin
 					}
 				}
 			} else if operator.Type == "move" || operator.Type == "copy" {
+				if _, err := fieldNotNilCheck(operator.To); err != nil {
+					return nil, errors.WrapInvalidInputf(
+						err, CodeFieldNilCheckType, "invalid to field of %s op %s", operator.Type, operator.Name,
+					)
+				}
 				fromNotNilCheck, err := fieldNotNilCheck(operator.From)
 				if err != nil {
 					return nil, fmt.Errorf(
@@ -239,16 +244,9 @@ func processJSONParser(parent *pipelinetypes.PipelineOperator) ([]pipelinetypes.
 		return nil, errors.NewInternalf(CodeInvalidOperatorType, "operator type received %s", parent.Type)
 	}
 
-	parseFromNotNilCheck, err := fieldNotNilCheck(parent.ParseFrom)
-	if err != nil {
-		return nil, errors.WrapInvalidInputf(err, CodeFieldNilCheckType,
-			"couldn't generate nil check for parseFrom of json parser op %s: %s", parent.Name, err,
-		)
-	}
-	parent.If = fmt.Sprintf(
-		`%s && ((type(%s) == "string" && isJSON(%s) && type(fromJSON(unquote(%s))) == "map" ) || type(%s) == "map")`,
-		parseFromNotNilCheck, parent.ParseFrom, parent.ParseFrom, parent.ParseFrom, parent.ParseFrom,
-	)
+	// on_error: send_quiet replaces the expensive isJSON `if` check;
+	// parse failures pass the record through unchanged without noisy logs.
+	parent.OnError = signozstanzahelper.SendOnErrorQuiet
 	if parent.EnableFlattening {
 		parent.MaxFlatteningDepth = constants.MaxJSONFlatteningDepth
 	}
@@ -298,7 +296,7 @@ func processJSONParser(parent *pipelinetypes.PipelineOperator) ([]pipelinetypes.
 	}
 
 	// JSONMapping: host
-	err = generateMoveOperators(mapping[pipelinetypes.Host], `resource["host.name"]`)
+	err := generateMoveOperators(mapping[pipelinetypes.Host], `resource["host.name"]`)
 	if err != nil {
 		return nil, err
 	}
@@ -483,7 +481,7 @@ func rSplitAfterN(str string, sep string, n int) []string {
 func reverseString(s string) string {
 	r := []rune(s)
 	for i := 0; i < len(r)/2; i++ {
-		j := len(s) - 1 - i
+		j := len(r) - 1 - i
 		r[i], r[j] = r[j], r[i]
 	}
 	return string(r)

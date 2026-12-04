@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { AppLink } from 'lib/router/AppLink';
+import { buildRoutePath } from 'lib/router/buildRoutePath';
 import { ChevronDown, ChevronRight } from '@signozhq/icons';
 import { Badge } from '@signozhq/ui/badge';
 import ROUTES from 'constants/routes';
@@ -11,11 +12,6 @@ interface SpanReference {
 	traceId: string;
 	spanId: string;
 	refType: string;
-}
-
-interface LinkedSpansProps {
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	references: any;
 }
 
 interface LinkedSpansState {
@@ -78,7 +74,7 @@ export function LinkedSpansPanel({
 }): JSX.Element | null {
 	const getLink = useCallback(
 		(item: SpanReference): string =>
-			`${ROUTES.TRACE}/${item.traceId}?spanId=${item.spanId}`,
+			`${buildRoutePath(ROUTES.TRACE_DETAIL, { id: item.traceId })}?spanId=${item.spanId}`,
 		[],
 	);
 
@@ -93,9 +89,11 @@ export function LinkedSpansPanel({
 					key={item.spanId}
 					badgeKey="Linked Span ID"
 					badgeValue={
-						<Link to={getLink(item)}>
-							<Badge color="vanilla">{item.spanId}</Badge>
-						</Link>
+						<AppLink to={getLink(item)}>
+							<Badge textTransform="none" variant="solid" color="secondary">
+								{item.spanId}
+							</Badge>
+						</AppLink>
 					}
 					direction="column"
 				/>
@@ -103,16 +101,3 @@ export function LinkedSpansPanel({
 		</div>
 	);
 }
-
-function LinkedSpans({ references }: LinkedSpansProps): JSX.Element {
-	const { linkedSpans, count, isOpen, toggleOpen } = useLinkedSpans(references);
-
-	return (
-		<div className={styles.root}>
-			<LinkedSpansToggle count={count} isOpen={isOpen} toggleOpen={toggleOpen} />
-			<LinkedSpansPanel linkedSpans={linkedSpans} isOpen={isOpen} />
-		</div>
-	);
-}
-
-export default LinkedSpans;

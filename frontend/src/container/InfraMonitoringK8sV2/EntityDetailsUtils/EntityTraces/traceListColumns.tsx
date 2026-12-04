@@ -2,7 +2,8 @@ import { TableColumnsType as ColumnsType } from 'antd';
 import { Badge } from '@signozhq/ui/badge';
 import { Typography } from '@signozhq/ui/typography';
 import HttpStatusBadge from 'components/HttpStatusBadge/HttpStatusBadge';
-import { getMs } from 'container/Trace/Filters/Panel/PanelBody/Duration/util';
+import { TextNoData } from '../../components/TextNoData';
+import { getMs } from 'utils/timeUtils';
 import {
 	BlockLink,
 	getTraceLink,
@@ -81,7 +82,16 @@ export const getTraceListColumns = (
 
 					return (
 						<BlockLink to={getTraceLink(itemData)} openInNewTab>
-							<Typography.Text className={styles.cellText}>{date}</Typography.Text>
+							<Typography
+								variant="paragraph"
+								size="base"
+								weight="regular"
+								color="secondary"
+								as="span"
+								textOverflow="wrap"
+							>
+								{date}
+							</Typography>
 						</BlockLink>
 					);
 				}
@@ -89,9 +99,19 @@ export const getTraceListColumns = (
 				if (value === '') {
 					return (
 						<BlockLink to={getTraceLink(itemData)} openInNewTab>
-							<Typography data-testid={key} className={styles.cellText}>
-								N/A
-							</Typography>
+							<span className={styles.cellText} data-novalue="true">
+								<Typography
+									variant="paragraph"
+									size="base"
+									weight="regular"
+									color="secondary"
+									as="span"
+									textOverflow="wrap"
+									data-testid={key}
+								>
+									-
+								</Typography>
+							</span>
 						</BlockLink>
 					);
 				}
@@ -102,7 +122,18 @@ export const getTraceListColumns = (
 					if (!httpMethod) {
 						return (
 							<BlockLink to={getTraceLink(itemData)} openInNewTab>
-								<Typography className={styles.cellText}>N/A</Typography>
+								<span className={styles.cellText} data-novalue="true">
+									<Typography
+										variant="paragraph"
+										size="base"
+										weight="regular"
+										color="secondary"
+										as="span"
+										textOverflow="wrap"
+									>
+										-
+									</Typography>
+								</span>
 							</BlockLink>
 						);
 					}
@@ -110,10 +141,10 @@ export const getTraceListColumns = (
 					return (
 						<BlockLink to={getTraceLink(itemData)} openInNewTab>
 							<Badge
-								data-testid={key}
-								color="robin"
-								variant="outline"
-								className={styles.pointer}
+								textTransform="none"
+								testId={key}
+								color="primary"
+								variant="outlined"
 							>
 								{httpMethod}
 							</Badge>
@@ -129,20 +160,27 @@ export const getTraceListColumns = (
 					if (!isValidCode) {
 						return (
 							<BlockLink to={getTraceLink(itemData)} openInNewTab>
-								<Typography className={styles.cellText}>
-									{numericCode === 0 || !statusCode ? 'N/A' : statusCode}
-								</Typography>
+								{numericCode === 0 || !statusCode ? (
+									<TextNoData type="typography" className={styles.cellText} />
+								) : (
+									<Typography
+										variant="paragraph"
+										size="base"
+										weight="regular"
+										color="secondary"
+										as="span"
+										textOverflow="wrap"
+									>
+										{statusCode}
+									</Typography>
+								)}
 							</BlockLink>
 						);
 					}
 
 					return (
 						<BlockLink to={getTraceLink(itemData)} openInNewTab>
-							<HttpStatusBadge
-								statusCode={statusCode}
-								testId={key}
-								className={styles.pointer}
-							/>
+							<HttpStatusBadge statusCode={statusCode} testId={key} />
 						</BlockLink>
 					);
 				}
@@ -152,7 +190,15 @@ export const getTraceListColumns = (
 
 					return (
 						<BlockLink to={getTraceLink(itemData)} openInNewTab>
-							<Typography data-testid={key} className={styles.cellText}>
+							<Typography
+								variant="paragraph"
+								size="base"
+								weight="regular"
+								color="secondary"
+								as="span"
+								textOverflow="wrap"
+								data-testid={key}
+							>
 								{getMs(durationNano)}ms
 							</Typography>
 						</BlockLink>
@@ -161,7 +207,15 @@ export const getTraceListColumns = (
 
 				return (
 					<BlockLink to={getTraceLink(itemData)} openInNewTab>
-						<Typography data-testid={key} className={styles.cellText}>
+						<Typography
+							variant="paragraph"
+							size="base"
+							weight="regular"
+							color="secondary"
+							as="span"
+							textOverflow="wrap"
+							data-testid={key}
+						>
 							{getValueForKey(itemData, key)}
 						</Typography>
 					</BlockLink>

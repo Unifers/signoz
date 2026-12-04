@@ -1,0 +1,26 @@
+// Icon-only trigger: a fixed 32px square showing just the selected icon, no
+// chevron. The trigger inherits the tokens from this wrapper; consumers add
+// `--select-trigger-border-radius` through `triggerClassName`.
+.picker {
+	display: flex;
+	width: 32px;
+	min-width: 32px;
+
+	// 32px minus the 1px borders minus 7px a side centres the 16px icon.
+	--select-trigger-padding-inline-start: 7px;
+	--select-trigger-padding-inline-end: 7px;
+	// Icon-only trigger: drop the dropdown chevron, keep just the selected icon.
+	--select-icon-display: none;
+
+	// The popup is portalled into this wrapper (`container`), so the icon menu
+	// can stay as narrow as its column of icons.
+	[data-slot='select-popup'] {
+		min-inline-size: min-content;
+	}
+}
+
+.image {
+	height: 16px;
+	width: 16px;
+	vertical-align: middle;
+}

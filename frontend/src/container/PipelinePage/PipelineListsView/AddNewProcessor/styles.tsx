@@ -8,7 +8,11 @@ export function PipelineIndexIcon({
 }: {
 	children: ReactNode;
 }): JSX.Element {
-	return <Badge color="robin">{children}</Badge>;
+	return (
+		<Badge variant="solid" color="primary">
+			{children}
+		</Badge>
+	);
 }
 
 export const ProcessorTypeWrapper = styled.div`
@@ -23,15 +27,6 @@ export const ProcessorTypeContainer = styled.div`
 	flex-direction: column;
 	padding-bottom: 0.5rem;
 	gap: 0.313rem;
-`;
-
-export const Container = styled.div`
-	display: flex;
-	flex-direction: row;
-	align-items: flex-start;
-	padding: 0rem;
-	gap: 1rem;
-	width: 100%;
 `;
 
 export const FormWrapper = styled.div`

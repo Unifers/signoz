@@ -1,16 +1,27 @@
-import userEvent from '@testing-library/user-event';
 import MySettingsContainer from 'container/MySettings';
+import useActiveLicenseKey from 'hooks/useActiveLicenseKey/useActiveLicenseKey';
+import {
+	setupAuthzAdmin,
+	setupAuthzDenyAll,
+} from 'lib/authz/utils/authz-test-utils';
+import { server } from 'mocks-server/server';
 import { logEventMock } from '__tests__/logEventMock';
 import {
 	act,
 	fireEvent,
 	render,
 	screen,
+	userEvent,
 	waitFor,
 	within,
 } from 'tests/test-utils';
 import APIError from 'types/api/error';
-import { toast } from '@signozhq/ui/sonner';
+import { toast } from '@signozhq/ui/toast';
+
+jest.mock('hooks/useActiveLicenseKey/useActiveLicenseKey');
+const mockUseActiveLicenseKey = useActiveLicenseKey as jest.MockedFunction<
+	typeof useActiveLicenseKey
+>;
 
 const toggleThemeFunction = jest.fn();
 const copyToClipboardFn = jest.fn();
@@ -18,11 +29,11 @@ const editUserFn = jest.fn();
 const updateMyPasswordFn = jest.fn();
 const showErrorModalFn = jest.fn();
 
-jest.mock('@signozhq/ui/sonner', () => ({
-	...jest.requireActual('@signozhq/ui/sonner'),
+jest.mock('@signozhq/ui/toast', () => ({
+	...jest.requireActual('@signozhq/ui/toast'),
 	toast: {
 		success: jest.fn(),
-		error: jest.fn(),
+		danger: jest.fn(),
 	},
 }));
 
@@ -87,6 +98,10 @@ describe('MySettings Flows', () => {
 		jest.clearAllMocks();
 		editUserFn.mockResolvedValue({});
 		updateMyPasswordFn.mockResolvedValue({});
+		mockUseActiveLicenseKey.mockReturnValue({
+			licenseKey: 'test-key',
+			isLoading: false,
+		});
 		render(<MySettingsContainer />);
 	});
 
@@ -114,15 +129,15 @@ describe('MySettings Flows', () => {
 
 		it('Should have Dark theme selected by default', async () => {
 			const themeSelector = screen.getByTestId(THEME_SELECTOR_TEST_ID);
-			const darkOption = within(themeSelector).getByRole('radio', {
+			const darkOption = within(themeSelector).getByRole('button', {
 				name: /Dark/,
 			});
-			expect(darkOption).toBeChecked();
+			expect(darkOption).toHaveAttribute('aria-pressed', 'true');
 		});
 
 		it('Should switch theme and log event when Light theme is selected', async () => {
 			const themeSelector = screen.getByTestId(THEME_SELECTOR_TEST_ID);
-			const lightOption = within(themeSelector).getByRole('radio', {
+			const lightOption = within(themeSelector).getByRole('button', {
 				name: /Light/,
 			});
 
@@ -151,6 +166,13 @@ describe('MySettings Flows', () => {
 
 			expect(nameTextbox).toBeInTheDocument();
 			expect(modalUpdateNameButton).toBeInTheDocument();
+		});
+
+		it('Should show the email and not the role', () => {
+			expect(screen.getByTestId('user-info-email')).toHaveTextContent(
+				'does-not-matter@signoz.io',
+			);
+			expect(screen.queryByText('admin')).not.toBeInTheDocument();
 		});
 
 		it('Should update the name on clicking Update button', async () => {
@@ -286,27 +308,22 @@ describe('MySettings Flows', () => {
 		});
 
 		it('Should clear password fields when modal is cancelled', async () => {
+			const user = userEvent.setup();
 			const resetPasswordButtons = screen.getAllByText(RESET_PASSWORD_BUTTON_TEXT);
-			fireEvent.click(resetPasswordButtons[0]);
+			await user.click(resetPasswordButtons[0]);
 
-			act(() => {
-				fireEvent.change(screen.getByTestId(CURRENT_PASSWORD_TEST_ID), {
-					target: { value: 'somePassword' },
-				});
-				fireEvent.change(screen.getByTestId(NEW_PASSWORD_TEST_ID), {
-					target: { value: 'otherPassword' },
-				});
-			});
+			await user.type(
+				screen.getByTestId(CURRENT_PASSWORD_TEST_ID),
+				'somePassword',
+			);
+			await user.type(screen.getByTestId(NEW_PASSWORD_TEST_ID), 'otherPassword');
 
 			expect(screen.getByTestId(CURRENT_PASSWORD_TEST_ID)).toHaveValue(
 				'somePassword',
 			);
 
 			// Close the modal
-			const closeButton = document.querySelector(
-				'.reset-password-modal .ant-modal-close',
-			) as HTMLElement;
-			fireEvent.click(closeButton);
+			await user.click(screen.getByRole('button', { name: 'Close' }));
 
 			// Reopen the modal
 			await waitFor(() => {
@@ -315,7 +332,7 @@ describe('MySettings Flows', () => {
 				).not.toBeInTheDocument();
 			});
 
-			fireEvent.click(screen.getAllByText(RESET_PASSWORD_BUTTON_TEXT)[0]);
+			await user.click(screen.getAllByText(RESET_PASSWORD_BUTTON_TEXT)[0]);
 
 			await waitFor(() => {
 				expect(screen.getByTestId(CURRENT_PASSWORD_TEST_ID)).toHaveValue('');
@@ -361,17 +378,27 @@ describe('MySettings Flows', () => {
 	});
 
 	describe('License section', () => {
-		it('Should render license section content when license key exists', () => {
+		beforeEach(() => {
+			server.use(setupAuthzAdmin());
+		});
+
+		afterEach(() => {
+			server.resetHandlers();
+		});
+
+		it('Should render license section content when license key exists', async () => {
 			expect(screen.getByText('License')).toBeInTheDocument();
-			expect(screen.getByText('License key')).toBeInTheDocument();
+			await expect(screen.findByText('License key')).resolves.toBeInTheDocument();
 			expect(screen.getByText('Your SigNoz license key.')).toBeInTheDocument();
 		});
 
-		it('Should not render license section when license key is missing', () => {
+		it('Should not render license section when there is no active license', () => {
+			mockUseActiveLicenseKey.mockReturnValue({
+				licenseKey: undefined,
+				isLoading: false,
+			});
 			const { container } = render(<MySettingsContainer />, undefined, {
-				appContextOverrides: {
-					activeLicense: null,
-				},
+				appContextOverrides: { activeLicense: null },
 			});
 
 			const scoped = within(container);
@@ -382,41 +409,53 @@ describe('MySettings Flows', () => {
 			).not.toBeInTheDocument();
 		});
 
-		it('Should mask license key in the UI', () => {
-			const { container } = render(<MySettingsContainer />, undefined, {
-				appContextOverrides: {
-					activeLicense: {
-						key: 'abcd',
-					} as any,
-				},
-			});
+		it('Should show permission denied instead of the license key when read is denied', async () => {
+			server.use(setupAuthzDenyAll());
+			const { container } = render(<MySettingsContainer />);
 
-			expect(within(container).getByText('ab·······cd')).toBeInTheDocument();
+			const scoped = within(container);
+			await expect(
+				scoped.findByText(/not authorized/i),
+			).resolves.toBeInTheDocument();
+			expect(scoped.getByText('License')).toBeInTheDocument();
+			expect(scoped.queryByText('License key')).not.toBeInTheDocument();
 		});
 
-		it('Should not mask license key if it is too short', () => {
-			const { container } = render(<MySettingsContainer />, undefined, {
-				appContextOverrides: {
-					activeLicense: {
-						key: 'abc',
-					} as any,
-				},
+		it('Should mask license key in the UI', async () => {
+			mockUseActiveLicenseKey.mockReturnValue({
+				licenseKey: 'abcd',
+				isLoading: false,
 			});
+			const { container } = render(<MySettingsContainer />);
 
-			expect(within(container).getByText('abc')).toBeInTheDocument();
+			await expect(
+				within(container).findByText('ab·······cd'),
+			).resolves.toBeInTheDocument();
+		});
+
+		it('Should not mask license key if it is too short', async () => {
+			mockUseActiveLicenseKey.mockReturnValue({
+				licenseKey: 'abc',
+				isLoading: false,
+			});
+			const { container } = render(<MySettingsContainer />);
+
+			await expect(
+				within(container).findByText('abc'),
+			).resolves.toBeInTheDocument();
 		});
 
 		it('Should copy license key and show success toast', async () => {
 			const user = userEvent.setup();
-			const { container } = render(<MySettingsContainer />, undefined, {
-				appContextOverrides: {
-					activeLicense: {
-						key: 'test-license-key-12345',
-					} as any,
-				},
+			mockUseActiveLicenseKey.mockReturnValue({
+				licenseKey: 'test-license-key-12345',
+				isLoading: false,
 			});
+			const { container } = render(<MySettingsContainer />);
 
-			await user.click(within(container).getByTestId('license-key-copy-btn'));
+			await user.click(
+				await within(container).findByTestId('license-key-copy-btn'),
+			);
 
 			await waitFor(() => {
 				expect(copyToClipboardFn).toHaveBeenCalledWith('test-license-key-12345');
@@ -425,5 +464,36 @@ describe('MySettings Flows', () => {
 				});
 			});
 		});
+	});
+});
+
+describe('MySettings name update and app context', () => {
+	beforeEach(() => {
+		jest.clearAllMocks();
+		editUserFn.mockResolvedValue({});
+		mockUseActiveLicenseKey.mockReturnValue({
+			licenseKey: 'test-key',
+			isLoading: false,
+		});
+	});
+
+	it('updates the user in the app context with the new name', async () => {
+		const user = userEvent.setup();
+		const updateUser = jest.fn();
+		render(<MySettingsContainer />, undefined, {
+			appContextOverrides: { updateUser },
+		});
+
+		await user.click(screen.getByTestId('update-name-open-btn'));
+		const nameInput = screen.getByTestId('update-name-input');
+		await user.clear(nameInput);
+		await user.type(nameInput, 'New Name');
+		await user.click(screen.getByTestId(UPDATE_NAME_BUTTON_TEST_ID));
+
+		await waitFor(() =>
+			expect(updateUser).toHaveBeenCalledWith(
+				expect.objectContaining({ displayName: 'New Name' }),
+			),
+		);
 	});
 });

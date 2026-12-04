@@ -5,19 +5,20 @@ import ROUTES from 'constants/routes';
 import { getAbsoluteUrl } from 'utils/basePath';
 import { Button } from '@signozhq/ui/button';
 import { Input } from '@signozhq/ui/input';
-import { toast } from '@signozhq/ui/sonner';
-import { DropdownMenuSimple } from '@signozhq/ui/dropdown-menu';
+import { toast } from '@signozhq/ui/toast';
+import { Dropdown, type DropdownItemType } from '@signozhq/ui/dropdown';
 
 import {
 	Archive,
 	ArchiveRestore,
 	EllipsisVertical,
 	Link,
-	MessageSquare,
 	Pencil,
 } from '@signozhq/icons';
 
+import { useAIAssistantStore } from '../../store/useAIAssistantStore';
 import { Conversation } from '../../types';
+import { formatRelativeTime } from '../../utils/formatRelativeTime';
 
 import styles from './ConversationItem.module.scss';
 
@@ -28,32 +29,6 @@ interface ConversationItemProps {
 	onRename: (id: string, title: string) => void;
 	onArchive: (id: string) => void;
 	onRestore: (id: string) => void;
-}
-
-function formatRelativeTime(ts: number): string {
-	if (!Number.isFinite(ts)) {
-		return '';
-	}
-	const diff = Date.now() - ts;
-	const mins = Math.floor(diff / 60_000);
-	if (mins < 1) {
-		return 'just now';
-	}
-	if (mins < 60) {
-		return `${mins}m ago`;
-	}
-	const hrs = Math.floor(mins / 60);
-	if (hrs < 24) {
-		return `${hrs}h ago`;
-	}
-	const days = Math.floor(hrs / 24);
-	if (days < 7) {
-		return `${days}d ago`;
-	}
-	return new Date(ts).toLocaleDateString(undefined, {
-		month: 'short',
-		day: 'numeric',
-	});
 }
 
 export default function ConversationItem({
@@ -70,6 +45,19 @@ export default function ConversationItem({
 	const [, copyToClipboard] = useCopyToClipboard();
 
 	const isArchived = Boolean(conversation.archived);
+	const isReplying = useAIAssistantStore((s) =>
+		Boolean(s.streams[conversation.id]?.isStreaming),
+	);
+	const hasUnreadReply = useAIAssistantStore((s) =>
+		s.unreadReplyIds.includes(conversation.id),
+	);
+	// Replying wins: the dot turns blue once that reply lands unseen.
+	let dotState: 'replying' | 'unread' | undefined;
+	if (isReplying) {
+		dotState = 'replying';
+	} else if (hasUnreadReply) {
+		dotState = 'unread';
+	}
 	const displayTitle = conversation.title ?? 'New conversation';
 	const ts = conversation.updatedAt ?? conversation.createdAt;
 
@@ -121,41 +109,42 @@ export default function ConversationItem({
 	// Dropdown items mirror the previous inline buttons but live in a single
 	// trigger so the row stays compact. Archive/Restore swap based on the
 	// archived state — same handler wiring as before.
-	const baseItems = [
+	const baseItems: DropdownItemType[] = [
 		{
-			key: 'rename',
+			type: 'item',
+			value: 'rename',
 			label: 'Rename',
-			icon: <Pencil size={12} />,
-			className: styles.menuItem,
+			prefix: <Pencil size={16} />,
 			onClick: (): void => startEditing(),
 		},
 		{
-			key: 'copy-link',
+			type: 'item',
+			value: 'copy-link',
 			label: 'Copy link',
-			icon: <Link size={12} />,
-			className: styles.menuItem,
+			prefix: <Link size={16} />,
 			onClick: handleCopyLink,
 		},
-		{ type: 'divider' as const, key: 'divider' },
+		{ type: 'separator', value: 'divider' },
 	];
-	const menuItems = isArchived
+	const menuItems: DropdownItemType[] = isArchived
 		? [
 				...baseItems,
 				{
-					key: 'restore',
+					type: 'item',
+					value: 'restore',
 					label: 'Restore',
-					icon: <ArchiveRestore size={12} />,
-					className: cx(styles.menuItem, styles.restoreItem),
+					prefix: <ArchiveRestore size={16} />,
 					onClick: (): void => onRestore(conversation.id),
 				},
 			]
 		: [
 				...baseItems,
 				{
-					key: 'archive',
+					type: 'item',
+					value: 'archive',
 					label: 'Archive',
-					icon: <Archive size={12} />,
-					className: cx(styles.menuItem, styles.archiveItem),
+					prefix: <Archive size={16} />,
+					danger: true,
 					onClick: (): void => onArchive(conversation.id),
 				},
 			];
@@ -163,29 +152,45 @@ export default function ConversationItem({
 	return (
 		<div
 			className={itemClass}
+			data-testid={`ai-conversation-item-${conversation.id}`}
 			onClick={(): void => onSelect(conversation.id)}
 			role="button"
 			tabIndex={0}
+			aria-label={
+				dotState === 'unread' ? `Noz replied in ${displayTitle}` : undefined
+			}
 			onKeyDown={(e): void => {
 				if (e.key === 'Enter' || e.key === ' ') {
 					onSelect(conversation.id);
 				}
 			}}
 		>
-			<MessageSquare size={12} className={styles.icon} />
+			<span
+				className={cx(styles.dot, {
+					[styles.isReplying]: dotState === 'replying',
+					[styles.hasUnreadReply]: dotState === 'unread',
+				})}
+				data-state={dotState}
+				data-testid={`ai-conversation-item-${conversation.id}-dot`}
+			/>
 
 			<div className={styles.body}>
 				{isEditing ? (
-					<Input
-						ref={inputRef}
-						className={styles.input}
-						value={editValue}
-						onChange={(e): void => setEditValue(e.target.value)}
-						onKeyDown={handleKeyDown}
-						onBlur={commitEdit}
-						onClick={(e): void => e.stopPropagation()}
-						maxLength={80}
-					/>
+					<div className={styles.input}>
+						<Input
+							ref={inputRef}
+							// The wrapper's accent bottom border is the edit/focus
+							// treatment, so the Input renders chromeless.
+							variant="unstyled"
+							noFocusRing
+							value={editValue}
+							onChange={(e): void => setEditValue(e.target.value)}
+							onKeyDown={handleKeyDown}
+							onBlur={commitEdit}
+							onClick={(e): void => e.stopPropagation()}
+							maxLength={80}
+						/>
+					</div>
 				) : (
 					<>
 						<span className={styles.title} title={displayTitle}>
@@ -204,21 +209,17 @@ export default function ConversationItem({
 					// own clicks don't bubble, but the trigger button does.
 					onClick={(e): void => e.stopPropagation()}
 				>
-					<DropdownMenuSimple
-						menu={{ items: menuItems }}
-						align="end"
-						sideOffset={4}
-						className={styles.menu}
-					>
+					<Dropdown items={menuItems} nativeButton align="end" side="bottom">
 						<Button
 							variant="link"
-							size="icon"
-							color="none"
-							className={styles.btn}
+							size="sm"
+							icon
+							color="secondary"
 							aria-label="Conversation actions"
-							prefix={<EllipsisVertical size={12} />}
-						/>
-					</DropdownMenuSimple>
+						>
+							<EllipsisVertical size={12} />
+						</Button>
+					</Dropdown>
 				</div>
 			)}
 		</div>

@@ -1,5 +1,5 @@
 import { OPERATORS } from 'constants/queryBuilder';
-import { Braces, ChartBar, DraftingCompass, ScrollText } from '@signozhq/icons';
+import { ChartBar, DraftingCompass, ScrollText } from '@signozhq/icons';
 
 /**
  * Supported operators for filtering with their display properties
@@ -35,42 +35,13 @@ export const SUPPORTED_OPERATORS = {
 /**
  * Aggregate menu options for different views
  */
-// TO REMOVE
-export const AGGREGATE_OPTIONS = [
-	{
-		key: 'view_logs',
-		icon: <ScrollText size={16} />,
-		label: 'View in Logs',
-	},
-	// {
-	// 	key: 'view_metrics',
-	// 	icon: <BarChart2 size={16} />,
-	// 	label: 'View in Metrics',
-	// },
-	{
-		key: 'view_traces',
-		icon: <DraftingCompass size={16} />,
-		label: 'View in Traces',
-	},
-	{
-		key: 'breakout',
-		icon: <ChartBar size={16} />,
-		label: 'Breakout by ..',
-	},
-];
-
-/**
- * Aggregate menu options for different views
- */
 export const getBaseContextConfig = ({
 	handleBaseDrilldown,
 	setSubMenu,
-	showDashboardVariablesOption,
 	showBreakoutOption,
 }: {
 	handleBaseDrilldown: (key: string) => void;
 	setSubMenu: (subMenu: string) => void;
-	showDashboardVariablesOption: boolean;
 	showBreakoutOption: boolean;
 }): {
 	key: string;
@@ -79,13 +50,6 @@ export const getBaseContextConfig = ({
 	onClick: () => void;
 	hidden?: boolean;
 }[] => [
-	{
-		key: 'dashboard_variables',
-		icon: <Braces size={16} />,
-		label: 'Dashboard Variables',
-		onClick: (): void => setSubMenu('dashboard_variables'),
-		hidden: !showDashboardVariablesOption,
-	},
 	{
 		key: 'view_logs',
 		icon: <ScrollText size={16} />,

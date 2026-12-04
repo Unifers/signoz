@@ -56,6 +56,8 @@
 .title {
 	display: flex;
 	align-items: center;
+	flex: 1 1 auto;
+	min-width: 0;
 	gap: 7px;
 	font-size: 13px;
 	font-weight: 600;
@@ -63,8 +65,9 @@
 }
 
 .shortcut {
+	flex-shrink: 0;
 	font-size: 10px;
-	font-family: var(--font-mono, monospace);
+	font-family: var(--code-small-500-font-family);
 	font-weight: 500;
 	color: var(--l3-foreground);
 	background: var(--l2-background);
@@ -81,8 +84,16 @@
 
 .actions {
 	display: flex;
+	flex-shrink: 0;
 	align-items: center;
 	gap: 2px;
+
+	> [aria-pressed='true'] {
+		--button-variant-ghost-background-color: var(--l2-background);
+		--button-variant-ghost-color: var(--accent-primary);
+		--button-variant-ghost-hover-background-color: var(--l2-background);
+		--button-variant-ghost-hover-color: var(--accent-primary);
+	}
 }
 
 .body {
@@ -90,9 +101,4 @@
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
-}
-
-.toggleBtnActive {
-	background: var(--l2-background) !important;
-	color: var(--accent-primary) !important;
 }

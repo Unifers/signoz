@@ -12,19 +12,17 @@ import Spinner from 'components/Spinner';
 import { QueryParams } from 'constants/query';
 import { StatusCodes } from 'http-status-codes';
 import ROUTES from 'constants/routes';
-import EditRulesContainer from 'container/EditRules';
+import EditAlert from 'container/EditAlert';
+import { withAuthZPage } from 'lib/authz/components/withAuthZ/withAuthZPage';
+import {
+	buildRuleReadPermission,
+	buildRuleUpdatePermission,
+} from 'lib/authz/hooks/useAuthZ/permissions/rule.permissions';
 import { useNotifications } from 'hooks/useNotifications';
 import { useSafeNavigate } from 'hooks/useSafeNavigate';
 import useUrlQuery from 'hooks/useUrlQuery';
-import history from 'lib/history';
-import {
-	NEW_ALERT_SCHEMA_VERSION,
-	PostableAlertRuleV2,
-} from 'types/api/alerts/alertTypesV2';
-import {
-	fromRuleDTOToAlertDef,
-	fromRuleDTOToPostableRuleV2,
-} from 'types/api/alerts/convert';
+import { navigate } from 'lib/router/navigation';
+import { fromRuleDTOToPostableRuleV2 } from 'types/api/alerts/convert';
 
 import './EditRules.styles.scss';
 
@@ -54,7 +52,7 @@ function EditRules(): JSX.Element {
 		params.delete(QueryParams.panelTypes);
 		params.delete(QueryParams.ruleId);
 		params.delete(QueryParams.relativeTime);
-		history.push(`${ROUTES.LIST_ALL_ALERT}?${params.toString()}`);
+		navigate(`${ROUTES.LIST_ALL_ALERT}?${params.toString()}`);
 	};
 
 	useEffect(() => {
@@ -102,20 +100,24 @@ function EditRules(): JSX.Element {
 		return <Spinner tip="Loading Rules..." />;
 	}
 
-	let initialV2AlertValue: PostableAlertRuleV2 | null = null;
-	if (ruleData.schemaVersion === NEW_ALERT_SCHEMA_VERSION) {
-		initialV2AlertValue = fromRuleDTOToPostableRuleV2(ruleData);
-	}
+	const initialAlert = fromRuleDTOToPostableRuleV2(ruleData);
 
 	return (
 		<div className="edit-rules-container">
-			<EditRulesContainer
-				ruleId={ruleId || ''}
-				initialValue={fromRuleDTOToAlertDef(ruleData)}
-				initialV2AlertValue={initialV2AlertValue}
-			/>
+			<EditAlert initialAlert={initialAlert} alertType={initialAlert.alertType} />
 		</div>
 	);
 }
 
-export default EditRules;
+/** Gates on `read`; `update` only decides Save, so it is warmed for the footer. */
+export default withAuthZPage<Record<string, unknown>>(EditRules, {
+	checks: (_props, router) => {
+		const ruleId = router.searchParams.get(QueryParams.ruleId);
+		return ruleId ? [buildRuleReadPermission(ruleId)] : [];
+	},
+	preloadChecks: (_props, router) => {
+		const ruleId = router.searchParams.get(QueryParams.ruleId);
+		return ruleId ? [buildRuleUpdatePermission(ruleId)] : [];
+	},
+	fallbackOnLoading: <Spinner tip="Loading Rules..." />,
+});

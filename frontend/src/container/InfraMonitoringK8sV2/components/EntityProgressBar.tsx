@@ -1,35 +1,11 @@
 import { Progress } from '@signozhq/ui/progress';
 import TanStackTable from 'components/TanStackTableView';
-import {
-	getMemoryProgressColor,
-	getProgressColor,
-} from 'container/InfraMonitoringHostsV2/constants';
-
-import {
-	getStrokeColorForLimitUtilization,
-	getStrokeColorForRequestUtilization,
-} from '../commonUtils';
 
 import styles from './EntityProgressBar.module.scss';
-
-type EntityProgressBarType = 'request' | 'limit' | 'cpu' | 'memory' | 'disk';
-
-function getStrokeColor(type: EntityProgressBarType, value: number): string {
-	switch (type) {
-		case 'limit':
-			return getStrokeColorForLimitUtilization(value);
-		case 'request':
-			return getStrokeColorForRequestUtilization(value);
-		case 'cpu':
-			return getProgressColor(Number((value * 100).toFixed(1)));
-		case 'memory':
-			return getMemoryProgressColor(Number((value * 100).toFixed(1)));
-		case 'disk':
-			return getProgressColor(Number((value * 100).toFixed(1)));
-		default:
-			return getStrokeColorForRequestUtilization(value);
-	}
-}
+import {
+	EntityProgressBarType,
+	getProgressColor,
+} from './EntityProgressBar.utils';
 
 export function EntityProgressBar({
 	value,
@@ -51,14 +27,13 @@ export function EntityProgressBar({
 
 	return (
 		<div className={styles.entityProgressBar}>
-			<Progress
-				percent={percentage}
-				strokeLinecap="butt"
-				status="normal"
-				strokeColor={getStrokeColor(type, value)}
-				className={styles.progressBar}
-				showInfo={false}
-			/>
+			<div className={styles.progressBar}>
+				<Progress
+					percent={percentage}
+					color={getProgressColor(type, value)}
+					showInfo={false}
+				/>
+			</div>
 			<TanStackTable.Text>{percentage}%</TanStackTable.Text>
 		</div>
 	);

@@ -7,7 +7,10 @@ Quick reference for permission-gating UI. All components use AND semantics: user
 ```
 Need to gate...
 ├── A button? → AuthZButton
-├── Any element with tooltip on deny? → AuthZTooltip
+├── Rows of a dropdown menu? → AuthZDropdown
+├── Options of a picker that links items (channels, rules)? → AuthZSelect, fed by useLinkPickerAccess
+├── A @signozhq/ui control with its own disabledTooltip (Input, Switch)? → useAuthZDisabled
+├── Any other element with tooltip on deny? → AuthZTooltip
 ├── A section inside a page? → withAuthZContent (preferred)
 │   └── Need JSX wrapper? → AuthZGuardContent
 ├── An entire page/route? → withAuthZPage (preferred)
@@ -79,6 +82,24 @@ import { SACreatePermission } from 'lib/authz/hooks/useAuthZ/permissions/service
 </AuthZButton>
 ```
 
+### AuthZDropdown
+
+`Dropdown` whose `item`, `link` and `submenu` rows take optional `checks`, at the top level or inside a `group`. A pending row shows as loading, a denied row is disabled with the denial tooltip. Checks run on first open. A row's own `disabled` or `loading` outranks its checks: spread `blockedBy(reason)` from `./AuthZDropdown/utils` for a non-permission block such as a lock.
+
+```tsx
+<AuthZDropdown
+  nativeButton
+  side="bottom"
+  align="end"
+  items={[
+    { type: 'item', value: 'view', label: 'View', onClick: onView },
+    { type: 'item', value: 'delete', label: 'Delete', danger: true, checks: [buildDashboardDeletePermission(id)], onClick: onDelete },
+  ]}
+>
+  <Button aria-label="Actions">...</Button>
+</AuthZDropdown>
+```
+
 ### AuthZTooltip
 
 Wraps any element. Disables child + shows denial tooltip.
@@ -89,6 +110,21 @@ import { buildSADeletePermission } from 'lib/authz/hooks/useAuthZ/permissions/se
 <AuthZTooltip checks={[buildSADeletePermission(accountId)]}>
   <IconButton icon={<Trash />} onClick={handleDelete} />
 </AuthZTooltip>
+```
+
+### useAuthZDisabled
+
+For a `@signozhq/ui` control that already takes `disabled` and `disabledTooltip`. It feeds the control's own props, so there is no wrapper span or second tooltip, and the reason reads "Checking permissions" while the check runs. A failed check leaves the control enabled.
+
+```tsx
+import { useAuthZDisabled } from 'lib/authz/hooks/useAuthZDisabled/useAuthZDisabled';
+
+const searchLock = useAuthZDisabled([RoutePolicyListPermission]);
+
+<Input
+  disabled={searchLock.disabled}
+  disabledTooltip={searchLock.disabledTooltip}
+/>
 ```
 
 ### withAuthZPage (preferred for pages)

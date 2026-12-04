@@ -23,6 +23,15 @@ func (f *formatter) JSONExtractString(column, path string) []byte {
 	return append(f.TextToJsonColumn(column), ops...)
 }
 
+func (f *formatter) JSONExtractMapValue(column, mapField, key string) []byte {
+	sql := f.TextToJsonColumn(column)
+	sql = append(sql, "->"...)
+	sql = schema.Append(f.bunf, sql, mapField)
+	sql = append(sql, "->>"...)
+	sql = schema.Append(f.bunf, sql, key)
+	return sql
+}
+
 func (f *formatter) JSONType(column, path string) []byte {
 	var sql []byte
 	sql = append(sql, "jsonb_typeof("...)
@@ -43,7 +52,7 @@ func (f *formatter) JSONIsArray(column, path string) []byte {
 func (f *formatter) JSONArrayElements(column, path, alias string) ([]byte, []byte) {
 	var sql []byte
 	sql = append(sql, "jsonb_array_elements("...)
-	sql = f.bunf.AppendIdent(sql, column)
+	sql = append(sql, f.TextToJsonColumn(column)...)
 	sql = append(sql, f.convertJSONPathToPostgresWithMode(path, false)...)
 	sql = append(sql, ") AS "...)
 	sql = f.bunf.AppendIdent(sql, alias)

@@ -4,10 +4,9 @@ import useDebounce from 'hooks/useDebounce';
 import { IOption } from 'hooks/useResourceAttribute/types';
 import { isEqual, uniqWith } from 'lodash-es';
 import { parse } from 'papaparse';
-import { BaseAutocompleteData } from 'types/api/queryBuilder/queryAutocompleteResponse';
 import { OrderByPayload } from 'types/api/queryBuilder/queryBuilderData';
 
-import { getRemoveOrderFromValue } from '../QueryBuilderSearch/utils';
+import { getRemoveOrderFromValue } from '../QueryBuilderSearchV2/utils';
 import { getUniqueOrderByValues, getValidOrderByResult } from '../utils';
 import { ORDERBY_FILTERS } from './config';
 import { SIGNOZ_VALUE } from './constants';
@@ -23,9 +22,8 @@ export type UseOrderByFilterResult = {
 	searchText: string;
 	debouncedSearchText: string;
 	selectedValue: IOption[];
-	aggregationOptions: IOption[];
 	generateOptions: (options: IOption[]) => IOption[];
-	createOptions: (data: BaseAutocompleteData[]) => IOption[];
+	createOptions: (keys: string[]) => IOption[];
 	handleChange: (values: IOption[]) => void;
 	handleSearchKeys: (search: string) => void;
 };
@@ -33,7 +31,6 @@ export type UseOrderByFilterResult = {
 export const useOrderByFilter = ({
 	query,
 	onChange,
-	entityVersion,
 }: OrderByFilterProps): UseOrderByFilterResult => {
 	const [searchText, setSearchText] = useState<string>('');
 
@@ -62,8 +59,8 @@ export const useOrderByFilter = ({
 	}, [searchText]);
 
 	const selectedValue = useMemo(
-		() => transformToOrderByStringValues(query, entityVersion),
-		[query, entityVersion],
+		() => transformToOrderByStringValues(query),
+		[query],
 	);
 
 	const generateOptions = useCallback(
@@ -121,33 +118,14 @@ export const useOrderByFilter = ({
 	};
 
 	const createOptions = useCallback(
-		(data: BaseAutocompleteData[]): IOption[] => mapLabelValuePairs(data).flat(),
+		(keys: string[]): IOption[] => mapLabelValuePairs(keys).flat(),
 		[],
-	);
-
-	const aggregationOptions = useMemo(
-		() => [
-			{
-				label: `${
-					entityVersion === 'v4' ? query.spaceAggregation : query.aggregateOperator
-				}(${query.aggregateAttribute?.key}) ${ORDERBY_FILTERS.ASC}`,
-				value: `${SIGNOZ_VALUE}${orderByValueDelimiter}${ORDERBY_FILTERS.ASC}`,
-			},
-			{
-				label: `${
-					entityVersion === 'v4' ? query.spaceAggregation : query.aggregateOperator
-				}(${query.aggregateAttribute?.key}) ${ORDERBY_FILTERS.DESC}`,
-				value: `${SIGNOZ_VALUE}${orderByValueDelimiter}${ORDERBY_FILTERS.DESC}`,
-			},
-		],
-		[query, entityVersion],
 	);
 
 	return {
 		searchText,
 		debouncedSearchText,
 		selectedValue,
-		aggregationOptions,
 		createOptions,
 		handleChange,
 		handleSearchKeys,

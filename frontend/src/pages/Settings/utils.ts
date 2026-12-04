@@ -22,7 +22,6 @@ import {
 
 export const getRoutes = (
 	userRole: ROLES | null,
-	isCurrentOrgSettings: boolean,
 	isGatewayEnabled: boolean,
 	isWorkspaceBlocked: boolean,
 	isCloudUser: boolean,
@@ -32,27 +31,28 @@ export const getRoutes = (
 	const settings = [];
 
 	const isAdmin = userRole === USER_ROLES.ADMIN;
-	const isEditor = userRole === USER_ROLES.EDITOR;
 
-	if (isWorkspaceBlocked && isAdmin) {
-		settings.push(
-			...organizationSettings(t),
-			...membersSettings(t),
-			...mySettings(t),
-			...billingSettings(t),
-			...keyboardShortcuts(t),
-		);
+	if (isWorkspaceBlocked) {
+		settings.push(...organizationSettings(t));
+
+		settings.push(...membersSettings(t));
+
+		if (isAdmin) {
+			settings.push(...mySettings(t));
+		}
+
+		settings.push(...billingSettings(t));
+
+		if (isAdmin) {
+			settings.push(...keyboardShortcuts(t));
+		}
 
 		return settings;
 	}
 
 	settings.push(...generalSettings(t));
 
-	if (isCurrentOrgSettings) {
-		settings.push(...organizationSettings(t));
-	}
-
-	if (isGatewayEnabled && (isAdmin || isEditor)) {
+	if (isGatewayEnabled) {
 		settings.push(...multiIngestionSettings(t));
 	}
 
@@ -62,6 +62,8 @@ export const getRoutes = (
 
 	// Visible to all authenticated users
 	settings.push(
+		...organizationSettings(t),
+		...membersSettings(t),
 		...serviceAccountsSettings(t),
 		...rolesSettings(t),
 		...roleCreate(t),
@@ -69,12 +71,11 @@ export const getRoutes = (
 		...roleEdit(t),
 	);
 
-	// Admin-only: members management and host resources
 	if (isAdmin) {
-		settings.push(...membersSettings(t), ...hostResourcesSettings(t));
+		settings.push(...hostResourcesSettings(t));
 	}
 
-	if ((isCloudUser || isEnterpriseSelfHostedUser) && isAdmin) {
+	if (isCloudUser || isEnterpriseSelfHostedUser) {
 		settings.push(...billingSettings(t));
 	}
 

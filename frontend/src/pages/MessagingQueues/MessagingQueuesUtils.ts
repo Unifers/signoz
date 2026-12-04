@@ -5,11 +5,11 @@ import {
 } from 'api/messagingQueues/getConsumerLagDetails';
 import { getPartitionLatencyDetails } from 'api/messagingQueues/getPartitionLatencyDetails';
 import { getTopicThroughputDetails } from 'api/messagingQueues/getTopicThroughputDetails';
-import { OnboardingStatusResponse } from 'api/messagingQueues/onboarding/getOnboardingStatus';
 import { QueryParams } from 'constants/query';
 import { PANEL_TYPES } from 'constants/queryBuilder';
 import { GetWidgetQueryBuilderProps } from 'container/MetricsApplication/types';
-import { History, Location } from 'history';
+import { navigate } from 'lib/router/navigation';
+import type { AppLocation } from 'lib/router/types';
 import { isEmpty } from 'lodash-es';
 import { ErrorResponse, SuccessResponse } from 'types/api';
 import { DataTypes } from 'types/api/queryBuilder/queryAutocompleteResponse';
@@ -94,10 +94,8 @@ export function getFiltersFromConfigOptions(
 
 export function getWidgetQuery({
 	filterItems,
-	dotMetricsEnabled,
 }: {
 	filterItems: TagFilterItem[];
-	dotMetricsEnabled: boolean;
 }): GetWidgetQueryBuilderProps {
 	return {
 		title: 'Consumer Lag',
@@ -112,14 +110,8 @@ export function getWidgetQuery({
 					{
 						aggregateAttribute: {
 							dataType: DataTypes.Float64,
-							id: `${
-								dotMetricsEnabled
-									? 'kafka.consumer_group.lag'
-									: 'kafka_consumer_group_lag'
-							}--float64--Gauge--true`,
-							key: dotMetricsEnabled
-								? 'kafka.consumer_group.lag'
-								: 'kafka_consumer_group_lag',
+							id: 'kafka.consumer_group.lag--float64--Gauge--true',
+							key: 'kafka.consumer_group.lag',
 							type: 'Gauge',
 						},
 						aggregateOperator: 'max',
@@ -158,7 +150,7 @@ export function getWidgetQuery({
 						queryName: 'A',
 						reduceTo: ReduceOperators.AVG,
 						spaceAggregation: 'avg',
-						stepInterval: 60,
+						stepInterval: null,
 						timeAggregation: 'max',
 					},
 				],
@@ -170,9 +162,6 @@ export function getWidgetQuery({
 		},
 	};
 }
-
-export const convertToNanoseconds = (timestamp: number): bigint =>
-	BigInt((timestamp * 1e9).toFixed(0));
 
 export const getCustomTimeRangeWindowSweepInMS = (
 	customTimeRangeWindowForCoRelation: string | undefined,
@@ -215,8 +204,7 @@ export interface SelectedTimelineQuery {
 export function setSelectedTimelineQuery(
 	urlQuery: URLSearchParams,
 	timestamp: number,
-	location: Location<unknown>,
-	history: History<unknown>,
+	location: AppLocation,
 	data?: {
 		[key: string]: string;
 	},
@@ -232,14 +220,13 @@ export function setSelectedTimelineQuery(
 		encodeURIComponent(JSON.stringify(selectedTimelineQuery)),
 	);
 	const generatedUrl = `${location.pathname}?${urlQuery.toString()}`;
-	history.replace(generatedUrl);
+	navigate(generatedUrl, { replace: true });
 }
 
 export enum MessagingQueuesViewTypeOptions {
 	ConsumerLag = 'consumerLag',
 	PartitionLatency = 'partitionLatency',
 	ProducerLatency = 'producerLatency',
-	DropRate = 'dropRate',
 	MetricPage = 'metricPage',
 }
 
@@ -256,10 +243,6 @@ export const MessagingQueuesViewType = {
 		label: 'Producer Latency view',
 		value: MessagingQueuesViewTypeOptions.ProducerLatency,
 	},
-	dropRate: {
-		label: 'Drop Rate view',
-		value: MessagingQueuesViewTypeOptions.DropRate,
-	},
 	metricPage: {
 		label: 'Metric view',
 		value: MessagingQueuesViewTypeOptions.MetricPage,
@@ -268,8 +251,7 @@ export const MessagingQueuesViewType = {
 
 export function setConfigDetail(
 	urlQuery: URLSearchParams,
-	location: Location<unknown>,
-	history: History<unknown>,
+	location: AppLocation,
 	paramsToSet?: {
 		[key: string]: string;
 	},
@@ -289,7 +271,7 @@ export function setConfigDetail(
 		urlQuery.delete(QueryParams.configDetail);
 	}
 	const generatedUrl = `${location.pathname}?${urlQuery.toString()}`;
-	history.replace(generatedUrl);
+	navigate(generatedUrl, { replace: true });
 }
 
 export enum ProducerLatencyOptions {
@@ -360,42 +342,6 @@ export const getMetaDataAndAPIPerView = (
 			},
 			tableApi: getTopicThroughputDetails,
 		},
-	};
-};
-
-interface OnboardingStatusAttributeData {
-	overallStatus: string;
-	allAvailableAttributes: string[];
-	attributeDataWithError: { attributeName: string; errorMsg: string }[];
-}
-
-export const getAttributeDataFromOnboardingStatus = (
-	onboardingStatus?: OnboardingStatusResponse | null,
-): OnboardingStatusAttributeData => {
-	const allAvailableAttributes: string[] = [];
-	const attributeDataWithError: {
-		attributeName: string;
-		errorMsg: string;
-	}[] = [];
-
-	if (onboardingStatus?.data && !isEmpty(onboardingStatus?.data)) {
-		onboardingStatus.data.forEach((status) => {
-			if (status.attribute) {
-				allAvailableAttributes.push(status.attribute);
-				if (status.status === '0') {
-					attributeDataWithError.push({
-						attributeName: status.attribute,
-						errorMsg: status.error_message || '',
-					});
-				}
-			}
-		});
-	}
-
-	return {
-		overallStatus: attributeDataWithError.length ? 'error' : 'success',
-		allAvailableAttributes,
-		attributeDataWithError,
 	};
 };
 

@@ -6,7 +6,7 @@ import { Activity, Clock } from '@signozhq/icons';
 import { ENTITY_VERSION_V5 } from 'constants/app';
 import { PANEL_TYPES } from 'constants/queryBuilder';
 import { REACT_QUERY_KEY } from 'constants/reactQueryKeys';
-import GridCard from 'container/GridCardLayout/GridCard';
+import GridCard from 'container/WidgetCard/Card';
 import DateTimeSelectionV2 from 'container/TopNav/DateTimeSelectionV2';
 import {
 	CustomTimeType,
@@ -19,7 +19,7 @@ import {
 	getWidgetQuery,
 	getWidgetQueryBuilder,
 } from 'pages/MessagingQueues/MQDetails/MetricPage/MetricPageUtil';
-import { Widgets } from 'types/api/dashboard/getAll';
+import { Widgets } from 'types/api/widgets/widget';
 import { EQueryType } from 'types/common/dashboard';
 import { DataSource, ReduceOperators } from 'types/common/queryBuilder';
 
@@ -267,7 +267,7 @@ export const ReceivedApiLatencyModal: React.FC<
 			percentilesQueryPayload,
 			ENTITY_VERSION_V5,
 		],
-		() => GetMetricQueryRange(percentilesQueryPayload as any, ENTITY_VERSION_V5),
+		() => GetMetricQueryRange(percentilesQueryPayload as any),
 		{
 			enabled: open,
 			keepPreviousData: true,
@@ -387,7 +387,7 @@ export const ReceivedApiLatencyModal: React.FC<
 						{record ? 'API Latency Details' : 'Received APIs Latency Overview'}
 					</span>
 					{record?.serviceName && record.serviceName !== '-' && (
-						<Badge color="robin" className="service-tag">
+						<Badge color="primary" variant="solid">
 							{record.serviceName}
 						</Badge>
 					)}
@@ -479,7 +479,6 @@ export const ReceivedApiLatencyModal: React.FC<
 							customOnDragSelect={(): void => {}}
 							customTimeRange={timeRange}
 							customTimeRangeWindowForCoRelation="5m"
-							version={ENTITY_VERSION_V5}
 						/>
 					</div>
 				</div>

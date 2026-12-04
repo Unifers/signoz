@@ -18,18 +18,22 @@ from fixtures.logger import setup_logger
 logger = setup_logger(__name__)
 
 
+class PatientWireMockContainer(WireMockContainer):
+    # The stock check gives the JVM 10 one-second pings and its failure is not
+    # retried, which a loaded CI runner can outlast.
+    def server_running(self, retry_count: int = 60, retry_delay: int = 1) -> bool:
+        return super().server_running(retry_count=retry_count, retry_delay=retry_delay)
+
+
 @pytest.fixture(name="zeus", scope="package")
 def zeus(
     network: Network,
     request: pytest.FixtureRequest,
     pytestconfig: pytest.Config,
 ) -> types.TestContainerDocker:
-    """
-    Package-scoped fixture for running zeus
-    """
 
     def create() -> types.TestContainerDocker:
-        container = WireMockContainer(image="wiremock/wiremock:2.35.1-1", secure=False)
+        container = PatientWireMockContainer(image="wiremock/wiremock:2.35.1-1", secure=False)
         container.with_network(network)
         container.start()
 
@@ -76,12 +80,9 @@ def gateway(
     request: pytest.FixtureRequest,
     pytestconfig: pytest.Config,
 ) -> types.TestContainerDocker:
-    """
-    Package-scoped fixture for running gateway
-    """
 
     def create() -> types.TestContainerDocker:
-        container = WireMockContainer(image="wiremock/wiremock:2.35.1-1", secure=False)
+        container = PatientWireMockContainer(image="wiremock/wiremock:2.35.1-1", secure=False)
         container.with_exposed_ports(8080)
         container.with_network(network)
         container.start()
@@ -125,13 +126,19 @@ def gateway(
 
 @pytest.fixture(name="make_http_mocks", scope="function")
 def make_http_mocks() -> Callable[[types.TestContainerDocker, list[Mapping]], None]:
+    mocked_containers = []
+
     def _make_http_mocks(container: types.TestContainerDocker, mappings: list[Mapping]) -> None:
         Config.base_url = container.host_configs["8080"].get("/__admin")
 
         for mapping in mappings:
             Mappings.create_mapping(mapping=mapping)
 
+        mocked_containers.append(container)
+
     yield _make_http_mocks
 
-    Mappings.delete_all_mappings()
-    Requests.reset_request_journal()
+    for container in mocked_containers:
+        Config.base_url = container.host_configs["8080"].get("/__admin")
+        Mappings.delete_all_mappings()
+        Requests.reset_request_journal()

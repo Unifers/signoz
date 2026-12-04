@@ -22,7 +22,7 @@ import { FlatLogData } from 'lib/logs/flatLogData';
 import { RowData } from 'lib/query/createTableColumnsFromQuery';
 import { useTimezone } from 'providers/Timezone';
 import { SuccessResponse } from 'types/api';
-import { Widgets } from 'types/api/dashboard/getAll';
+import { Widgets } from 'types/api/widgets/widget';
 import { MetricRangePayloadProps } from 'types/api/metrics/getQueryRange';
 
 import { getLogPanelColumnsList } from './utils';
@@ -42,27 +42,17 @@ function LogsPanelComponent({
 	const handleChangePageSize = (value: number): void => {
 		setPageSize(value);
 		setOffset(0);
-		setRequestData((prev) => {
-			const newQueryData = {
-				...prev.query,
-				builder: {
-					...prev.query.builder,
-					queryData: prev.query.builder.queryData.map((qd, i) =>
-						i === 0 ? { ...qd, pageSize: value } : qd,
-					),
+		setRequestData((prev) => ({
+			...prev,
+			tableParams: {
+				...prev.tableParams,
+				pageSize: value,
+				pagination: {
+					limit: 0,
+					offset: 0,
 				},
-			};
-			return {
-				...prev,
-				query: newQueryData,
-				tableParams: {
-					pagination: {
-						limit: 0,
-						offset: 0,
-					},
-				},
-			};
-		});
+			},
+		}));
 	};
 
 	const { formatTimezoneAdjustedTimestamp } = useTimezone();
@@ -91,13 +81,8 @@ function LogsPanelComponent({
 		() => logs.map((log) => FlatLogData(log) as RowData),
 		[logs],
 	);
-	const {
-		activeLog,
-		onAddToQuery,
-		selectedTab,
-		handleSetActiveLog,
-		handleCloseLogDetail,
-	} = useLogDetailHandlers();
+	const { activeLog, selectedTab, handleSetActiveLog, handleCloseLogDetail } =
+		useLogDetailHandlers();
 
 	const handleRow = useCallback(
 		(record: RowData): HTMLAttributes<RowData> => ({
@@ -116,6 +101,7 @@ function LogsPanelComponent({
 		setRequestData((prev) => ({
 			...prev,
 			tableParams: {
+				...prev.tableParams,
 				pagination: {
 					limit: widget.query?.builder?.queryData[0]?.limit || 0,
 					offset: newOffset < 0 ? 0 : newOffset,
@@ -174,19 +160,15 @@ function LogsPanelComponent({
 					</div>
 				)}
 			</div>
-			{selectedTab && activeLog && (
-				<LogDetail
-					selectedTab={selectedTab}
-					log={activeLog}
-					onClose={handleCloseLogDetail}
-					onAddToQuery={onAddToQuery}
-					onClickActionItem={onAddToQuery}
-					isListViewPanel
-					listViewPanelSelectedFields={widget?.selectedLogFields}
-					logs={logs}
-					onNavigateLog={handleSetActiveLog}
-				/>
-			)}
+			<LogDetail
+				selectedTab={selectedTab}
+				log={activeLog}
+				onClose={handleCloseLogDetail}
+				isListViewPanel
+				listViewPanelSelectedFields={widget?.selectedLogFields}
+				logs={logs}
+				onNavigateLog={handleSetActiveLog}
+			/>
 		</>
 	);
 }

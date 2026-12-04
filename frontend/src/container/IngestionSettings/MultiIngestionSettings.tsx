@@ -1,38 +1,38 @@
 import { ChangeEvent, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useHistory } from 'react-router-dom';
+import { navigate } from 'lib/router/navigation';
 import { useCopyToClipboard } from 'react-use';
 import { Color } from '@signozhq/design-tokens';
 import { Badge } from '@signozhq/ui/badge';
 import { Button } from '@signozhq/ui/button';
 import { Input } from '@signozhq/ui/input';
 import {
-	Col,
 	Collapse,
 	DatePicker,
 	Form,
 	InputNumber,
 	Modal,
-	Row,
 	Select,
 	Table,
 	TablePaginationConfig,
 	TableProps as AntDTableProps,
 	Tooltip,
 } from 'antd';
+import Col from 'periscope/components/Col/Col';
+import Row from 'periscope/components/Row/Row';
 import { Switch } from '@signozhq/ui/switch';
 import { Typography } from '@signozhq/ui/typography';
 import type { NotificationInstance } from 'antd/es/notification/interface';
 import type { CollapseProps } from 'antd/lib';
 import {
 	useCreateIngestionKey,
-	useCreateIngestionKeyLimit,
+	useCreateIngestionLimit,
 	useDeleteIngestionKey,
-	useDeleteIngestionKeyLimit,
+	useDeleteIngestionLimit,
 	useGetIngestionKeys,
 	useSearchIngestionKeys,
 	useUpdateIngestionKey,
-	useUpdateIngestionKeyLimit,
+	useUpdateIngestionLimit,
 } from 'api/generated/services/gateway';
 import {
 	GatewaytypesIngestionKeyDTO,
@@ -47,7 +47,9 @@ import { DATE_TIME_FORMATS } from 'constants/dateTimeFormats';
 import { QueryParams } from 'constants/query';
 import { initialQueryMeterWithType } from 'constants/queryBuilder';
 import ROUTES from 'constants/routes';
-import { INITIAL_ALERT_THRESHOLD_STATE } from 'container/CreateAlertV2/context/constants';
+import { INITIAL_ALERT_THRESHOLD_STATE } from 'container/CreateAlert/context/constants';
+import { EvaluationWindowPreset } from 'container/CreateAlert/context/resolveUrlAlertPrefill';
+import { AlertThresholdMatchType } from 'container/CreateAlert/context/types';
 import dayjs from 'dayjs';
 import { convertToApiError } from 'api/ErrorResponseHandlerForGeneratedAPIs';
 import { useGetGlobalConfig } from 'api/generated/services/global';
@@ -69,6 +71,21 @@ import {
 	TriangleAlert,
 	X,
 } from '@signozhq/icons';
+import AuthZButton from 'lib/authz/components/AuthZButton/AuthZButton';
+import { AuthZGuardContent } from 'lib/authz/components/AuthZGuard/AuthZGuardContent';
+import AuthZTooltip from 'lib/authz/components/AuthZTooltip/AuthZTooltip';
+import {
+	buildIngestionKeyAttachPermission,
+	buildIngestionKeyDeletePermission,
+	buildIngestionKeyDetachPermission,
+	buildIngestionKeyUpdatePermission,
+	buildIngestionLimitDeletePermission,
+	buildIngestionLimitUpdatePermission,
+	IngestionKeyCreatePermission,
+	IngestionKeyListPermission,
+	IngestionLimitCreatePermission,
+} from 'lib/authz/hooks/useAuthZ/permissions/ingestion.permissions';
+import { useAuthZ } from 'lib/authz/hooks/useAuthZ/useAuthZ';
 import { useAppContext } from 'providers/App/App';
 import { useTimezone } from 'providers/Timezone';
 import {
@@ -81,6 +98,7 @@ import { MeterAggregateOperator } from 'types/common/queryBuilder';
 import { USER_ROLES } from 'types/roles';
 import { getDaysUntilExpiry } from 'utils/timeUtils';
 
+import 'components/LearnMore/LearnMore.styles.scss';
 import './IngestionSettings.styles.scss';
 
 const { Option } = Select;
@@ -207,7 +225,12 @@ function MultiIngestionSettings(): JSX.Element {
 
 	const [totalIngestionKeys, setTotalIngestionKeys] = useState(0);
 
-	const history = useHistory();
+	const { permissions: authzPermissions } = useAuthZ([
+		IngestionKeyListPermission,
+	]);
+
+	const canListIngestionKeys =
+		authzPermissions?.[IngestionKeyListPermission].isGranted ?? false;
 
 	const [
 		hasCreateLimitForIngestionKeyError,
@@ -313,7 +336,7 @@ function MultiIngestionSettings(): JSX.Element {
 		},
 		{
 			query: {
-				enabled: !isSearching,
+				enabled: !isSearching && canListIngestionKeys,
 			},
 		},
 	);
@@ -333,7 +356,7 @@ function MultiIngestionSettings(): JSX.Element {
 		},
 		{
 			query: {
-				enabled: isSearching,
+				enabled: isSearching && canListIngestionKeys,
 			},
 		},
 	);
@@ -344,7 +367,14 @@ function MultiIngestionSettings(): JSX.Element {
 		: ingestionKeysData;
 	const isLoading = isSearching ? isLoadingSearch : isLoadingGet;
 	const isRefetching = isSearching ? isRefetchingSearch : isRefetchingGet;
-	const refetchAPIKeys = isSearching ? refetchSearchAPIKeys : refetchGetAPIKeys;
+	const refetchKeysQuery = isSearching
+		? refetchSearchAPIKeys
+		: refetchGetAPIKeys;
+	const refetchAPIKeys = async (): Promise<void> => {
+		if (canListIngestionKeys) {
+			await refetchKeysQuery();
+		}
+	};
 	const error = isSearching ? searchError : getError;
 	const isError = isSearching ? isSearchError : isGetError;
 
@@ -392,15 +422,15 @@ function MultiIngestionSettings(): JSX.Element {
 		useDeleteIngestionKey<AxiosError<RenderErrorResponseDTO>>();
 
 	const { mutate: createLimitForIngestionKey, isLoading: isLoadingLimitForKey } =
-		useCreateIngestionKeyLimit<AxiosError<RenderErrorResponseDTO>>();
+		useCreateIngestionLimit<AxiosError<RenderErrorResponseDTO>>();
 
 	const {
 		mutate: updateLimitForIngestionKey,
 		isLoading: isLoadingUpdatedLimitForKey,
-	} = useUpdateIngestionKeyLimit<AxiosError<RenderErrorResponseDTO>>();
+	} = useUpdateIngestionLimit<AxiosError<RenderErrorResponseDTO>>();
 
 	const { mutate: deleteLimitForKey, isLoading: isDeletingLimit } =
-		useDeleteIngestionKeyLimit<AxiosError<RenderErrorResponseDTO>>();
+		useDeleteIngestionLimit<AxiosError<RenderErrorResponseDTO>>();
 
 	const onDeleteHandler = (): void => {
 		clearSearch();
@@ -637,8 +667,8 @@ function MultiIngestionSettings(): JSX.Element {
 
 		createLimitForIngestionKey(
 			{
-				pathParams: { keyId: payload.keyID },
 				data: {
+					keyId: payload.keyID,
 					signal: payload.signal,
 					config: payload.config,
 				},
@@ -907,6 +937,7 @@ function MultiIngestionSettings(): JSX.Element {
 			? `[ingestion][${signal.signal}] ${keyName} has exceeded daily ingestion limit`
 			: `[ingestion][${signal.signal}] ${signal.signal} has exceeded daily ingestion limit`;
 
+		// Declare the metering prefill explicitly: "in total" + the meter window.
 		const URL = `${ROUTES.ALERTS_NEW}?${
 			QueryParams.compositeQuery
 		}=${encodeURIComponent(stringifiedQuery)}&${
@@ -915,9 +946,11 @@ function MultiIngestionSettings(): JSX.Element {
 			QueryParams.ruleName
 		}=${encodeURIComponent(ruleName)}&${
 			QueryParams.yAxisUnit
-		}=${encodeURIComponent(yAxisUnit)}`;
+		}=${encodeURIComponent(yAxisUnit)}&${QueryParams.matchType}=${
+			AlertThresholdMatchType.IN_TOTAL
+		}&${QueryParams.evaluationWindowPreset}=${EvaluationWindowPreset.METER}`;
 
-		history.push(URL);
+		navigate(URL);
 	};
 
 	const columns: AntDTableProps<GatewaytypesIngestionKeyDTO>['columns'] = [
@@ -986,36 +1019,59 @@ function MultiIngestionSettings(): JSX.Element {
 							<div className="title-with-action">
 								<div className="ingestion-key-data">
 									<div className="ingestion-key-title">
-										<Typography.Text>{APIKey?.name}</Typography.Text>
+										<Typography
+											variant="paragraph"
+											size="base"
+											weight="regular"
+											color="inherit"
+											as="span"
+											textOverflow="wrap"
+										>
+											{APIKey?.name}
+										</Typography>
 									</div>
 
 									<div className="ingestion-key-value">
-										<Typography.Text>
+										<Typography
+											variant="paragraph"
+											size="base"
+											weight="regular"
+											color="inherit"
+											as="span"
+											textOverflow="wrap"
+										>
 											{APIKey?.value?.slice(0, 2)}********
 											{APIKey?.value
 												?.substring(APIKey?.value?.length ? APIKey.value.length - 2 : 0)
 												?.trim()}
-										</Typography.Text>
+										</Typography>
 
 										<Copy className="copy-key-btn" size={12} onClick={onCopyKey} />
 									</div>
 								</div>
 								<div className="action-btn">
 									<Button
-										variant="link"
-										size="icon"
+										variant="ghost"
+										size="sm"
+										icon
 										color="secondary"
-										suffix={<PenLine size={14} />}
 										aria-label="Edit ingestion key"
+										testId={`ingestion-key-edit-btn-${APIKey.id}`}
 										onClick={onEditKey}
-									/>
+									>
+										<PenLine size={14} />
+									</Button>
 									<Button
-										variant="link"
-										size="icon"
-										color="destructive"
-										suffix={<Trash2 color={Color.BG_CHERRY_500} size={14} />}
+										aria-label="Delete ingestion key"
+										testId={`ingestion-key-delete-open-btn-${APIKey.id}`}
+										variant="ghost"
+										size="sm"
+										icon
+										color="secondary"
 										onClick={onDeleteKey}
-									/>
+									>
+										<Trash2 color={Color.BG_CHERRY_500} size={14} />
+									</Button>
 								</div>
 							</div>
 						),
@@ -1024,14 +1080,32 @@ function MultiIngestionSettings(): JSX.Element {
 								<Row>
 									<Col span={6}> ID </Col>
 									<Col span={12}>
-										<Typography.Text>{APIKey?.id}</Typography.Text>
+										<Typography
+											variant="paragraph"
+											size="base"
+											weight="regular"
+											color="inherit"
+											as="span"
+											textOverflow="wrap"
+										>
+											{APIKey?.id}
+										</Typography>
 									</Col>
 								</Row>
 
 								<Row>
 									<Col span={6}> Created on </Col>
 									<Col span={12}>
-										<Typography.Text>{createdOn}</Typography.Text>
+										<Typography
+											variant="paragraph"
+											size="base"
+											weight="regular"
+											color="inherit"
+											as="span"
+											textOverflow="wrap"
+										>
+											{createdOn}
+										</Typography>
 									</Col>
 								</Row>
 
@@ -1039,7 +1113,16 @@ function MultiIngestionSettings(): JSX.Element {
 									<Row>
 										<Col span={6}> Updated on </Col>
 										<Col span={12}>
-											<Typography.Text>{updatedOn}</Typography.Text>
+											<Typography
+												variant="paragraph"
+												size="base"
+												weight="regular"
+												color="inherit"
+												as="span"
+												textOverflow="wrap"
+											>
+												{updatedOn}
+											</Typography>
 										</Col>
 									</Row>
 								)}
@@ -1054,7 +1137,12 @@ function MultiIngestionSettings(): JSX.Element {
 													<div className="ingestion-key-tags">
 														{APIKey.tags.map((tag, index) => (
 															// eslint-disable-next-line react/no-array-index-key
-															<Badge key={`${tag}-${index}`} color="vanilla">
+															<Badge
+																textTransform="none"
+																variant="solid"
+																key={`${tag}-${index}`}
+																color="secondary"
+															>
 																{' '}
 																{tag}{' '}
 															</Badge>
@@ -1103,8 +1191,19 @@ function MultiIngestionSettings(): JSX.Element {
 													});
 												};
 
+												const isAddingNewLimit = !hasLimits(signalName);
+
+												const ingestionLimitPermissions = APIKey?.id
+													? isAddingNewLimit
+														? [
+																IngestionLimitCreatePermission,
+																buildIngestionKeyAttachPermission(APIKey.id),
+															]
+														: [buildIngestionLimitUpdatePermission(limit.id)]
+													: [];
+
 												const onSaveSignalLimit = (): void => {
-													if (!hasLimits(signalName)) {
+													if (isAddingNewLimit) {
 														handleAddLimit(APIKey, signalName);
 													} else {
 														handleUpdateLimit(APIKey, limitsDict[signalName]);
@@ -1122,36 +1221,46 @@ function MultiIngestionSettings(): JSX.Element {
 																{hasLimits(signalName) ? (
 																	<>
 																		<Button
+																			disabledTooltip="Finish editing the current limit first"
 																			variant="link"
-																			size="icon"
+																			size="sm"
+																			icon
 																			color="secondary"
-																			prefix={<PenLine size={14} />}
 																			aria-label={`Edit ${signalName} limit`}
+																			testId={`edit-limit-btn-${signalName}`}
 																			disabled={
 																				!!(activeAPIKey?.id === APIKey?.id && activeSignal)
 																			}
 																			onClick={onEditSignalLimit}
-																		/>
+																		>
+																			<PenLine size={14} />
+																		</Button>
 																		<Button
+																			disabledTooltip="Finish editing the current limit first"
 																			variant="link"
-																			size="icon"
-																			color="destructive"
-																			prefix={<Trash2 color={Color.BG_CHERRY_500} size={14} />}
+																			size="sm"
+																			icon
+																			color="danger"
 																			aria-label={`Delete ${signalName} limit`}
+																			testId={`ingestion-limit-delete-open-btn-${signalName}`}
 																			disabled={
 																				!!(activeAPIKey?.id === APIKey?.id && activeSignal)
 																			}
 																			onClick={onDeleteSignalLimit}
-																		/>
+																		>
+																			<Trash2 color={Color.BG_CHERRY_500} size={14} />
+																		</Button>
 																	</>
 																) : (
 																	<Button
+																		disabledTooltip="Finish editing the current limit first"
 																		variant="outlined"
 																		size="sm"
 																		color="secondary"
 																		prefix={<Plus size={12} />}
 																		disabled={!!(activeAPIKey?.id === APIKey?.id && activeSignal)}
 																		onClick={onAddSignalLimit}
+																		testId={`ingestion-limit-add-btn-${signalName}`}
 																	>
 																		Limits
 																	</Button>
@@ -1182,6 +1291,8 @@ function MultiIngestionSettings(): JSX.Element {
 																					<div className="limit-enable-disable-toggle">
 																						<Form.Item name="enableDailyLimit">
 																							<Switch
+																								color="primary"
+																								textPlacement="right"
 																								value={activeSignal?.config?.day?.enabled}
 																								onChange={(value): void => {
 																									setActiveSignal((prev) =>
@@ -1271,6 +1382,8 @@ function MultiIngestionSettings(): JSX.Element {
 																					<div className="limit-enable-disable-toggle">
 																						<Form.Item name="enableSecondLimit">
 																							<Switch
+																								color="primary"
+																								textPlacement="right"
 																								value={activeSignal?.config?.second?.enabled}
 																								onChange={(value): void => {
 																									setActiveSignal((prev) =>
@@ -1379,20 +1492,21 @@ function MultiIngestionSettings(): JSX.Element {
 																		isEditAddLimitOpen && (
 																			<div className="signal-limit-save-discard">
 																				<div className="signal-limit-save-discard-actions">
-																					<Button
+																					<AuthZButton
+																						color="primary"
 																						variant="solid"
 																						size="sm"
-																						disabled={
-																							isLoadingLimitForKey || isLoadingUpdatedLimitForKey
-																						}
 																						loading={
 																							isLoadingLimitForKey || isLoadingUpdatedLimitForKey
 																						}
 																						onClick={onSaveSignalLimit}
+																						testId="ingestion-limit-save-btn"
+																						checks={ingestionLimitPermissions}
 																					>
 																						Save
-																					</Button>
+																					</AuthZButton>
 																					<Button
+																						disabledTooltip="Wait for the limit to save"
 																						variant="outlined"
 																						color="secondary"
 																						size="sm"
@@ -1463,18 +1577,16 @@ function MultiIngestionSettings(): JSX.Element {
 																			limit?.config?.day?.size !== undefined) ||
 																			(signalCfg.usesCount &&
 																				limit?.config?.day?.count !== undefined)) && (
-																			<Badge
-																				asChild
-																				color="cherry"
-																				variant="outline"
+																			<Button
+																				variant="solid"
+																				color="primary"
+																				onClick={onCreateSignalAlert}
+																				size="sm"
 																				testId={`set-alert-btn-${signalName}`}
-																				className="set-alert-btn"
+																				prefix={<BellPlus size={12} />}
 																			>
-																				<Button onClick={onCreateSignalAlert} size="sm">
-																					<BellPlus size={12} />
-																					Set alert
-																				</Button>
-																			</Badge>
+																				Set alert
+																			</Button>
 																		)}
 																	</div>
 
@@ -1572,7 +1684,16 @@ function MultiIngestionSettings(): JSX.Element {
 													<CalendarClock size={14} /> Expires on <Minus size={12} />
 												</>
 											)}
-											<Typography.Text>{expiresOn}</Typography.Text>
+											<Typography
+												variant="paragraph"
+												size="base"
+												weight="regular"
+												color="inherit"
+												as="span"
+												textOverflow="wrap"
+											>
+												{expiresOn}
+											</Typography>
 										</>
 									);
 								})()}
@@ -1608,18 +1729,40 @@ function MultiIngestionSettings(): JSX.Element {
 		<div className="ingestion-key-container">
 			<div className="ingestion-key-content">
 				<header>
-					<Typography.Title className="title"> Ingestion Keys </Typography.Title>
-					<Typography.Text className="subtitle">
+					<Typography
+						variant="label"
+						size="large"
+						weight="bold"
+						color="main"
+						as="h4"
+						display="flex"
+						gap={4}
+						width="72%"
+						marginY={4}
+						textOverflow="wrap"
+					>
+						{' '}
+						Ingestion Keys{' '}
+					</Typography>
+					<Typography
+						variant="paragraph"
+						size="base"
+						weight="regular"
+						color="secondary"
+						as="span"
+						textOverflow="wrap"
+					>
 						Create and manage ingestion keys for the SigNoz Cloud{' '}
 						<a
 							href="https://signoz.io/docs/ingestion/signoz-cloud/keys/"
 							target="_blank"
 							className="learn-more"
 							rel="noreferrer"
+							data-testid="ingestion-keys-learn-more"
 						>
 							Learn more <ArrowUpRight size={14} />
 						</a>
-					</Typography.Text>
+					</Typography>
 				</header>
 
 				{!isLoadingGlobalConfig && (
@@ -1643,24 +1786,40 @@ function MultiIngestionSettings(): JSX.Element {
 									arrow={false}
 									title={
 										<div className="ingestion-url-error-content">
-											<Typography.Text className="ingestion-url-error-code">
+											<Typography
+												variant="paragraph"
+												size="small"
+												weight="medium"
+												color="warning"
+												as="span"
+												textOverflow="wrap"
+											>
 												{globalConfigApiError?.getErrorCode()}
-											</Typography.Text>
+											</Typography>
 
-											<Typography.Text className="ingestion-url-error-message">
+											<Typography
+												variant="paragraph"
+												size="small"
+												weight="regular"
+												color="secondary"
+												as="span"
+												textOverflow="wrap"
+											>
 												{globalConfigApiError?.getErrorMessage()}
-											</Typography.Text>
+											</Typography>
 										</div>
 									}
 									placement="topLeft"
 								>
 									<Button
 										variant="ghost"
-										size="icon"
+										size="sm"
+										icon
 										color="secondary"
-										prefix={<TriangleAlert size={14} />}
 										aria-label="Ingestion URL error details"
-									/>
+									>
+										<TriangleAlert size={14} />
+									</Button>
 								</Tooltip>
 							)}
 						</div>
@@ -1668,38 +1827,50 @@ function MultiIngestionSettings(): JSX.Element {
 				)}
 
 				<div className="ingestion-keys-search-add-new">
-					<Input
-						placeholder="Search for ingestion key..."
-						prefix={<Search size={12} color={Color.BG_VANILLA_400} />}
-						value={searchValue}
-						onChange={handleSearch}
-					/>
-
-					<Button
-						variant="solid"
-						className="add-new-ingestion-key-btn"
-						prefix={<Plus size={14} />}
-						onClick={showAddModal}
+					<AuthZTooltip
+						triggerClassName="ingestion-keys-search-auth-trigger"
+						checks={[IngestionKeyListPermission]}
 					>
-						New Ingestion key
-					</Button>
+						<Input
+							placeholder="Search for ingestion key..."
+							prefix={<Search size={12} color={Color.BG_VANILLA_400} />}
+							value={searchValue}
+							onChange={handleSearch}
+						/>
+					</AuthZTooltip>
+
+					<div className="ingestion-keys-add-new">
+						<AuthZButton
+							size="md"
+							color="primary"
+							variant="solid"
+							prefix={<Plus size={14} />}
+							onClick={showAddModal}
+							testId="ingestion-key-add-btn"
+							checks={[IngestionKeyCreatePermission]}
+						>
+							New Ingestion key
+						</AuthZButton>
+					</div>
 				</div>
 
-				<Table
-					columns={columns}
-					dataSource={dataSource}
-					loading={isLoading || isRefetching}
-					showHeader={false}
-					onChange={handleTableChange}
-					pagination={{
-						pageSize: isSearching ? SEARCH_PAGE_SIZE : paginationParams?.per_page,
-						hideOnSinglePage: true,
-						showTotal: (total: number, range: number[]): string =>
-							`${range[0]}-${range[1]} of ${total} Ingestion keys`,
-						total: totalIngestionKeys,
-					}}
-					className="ingestion-keys-table"
-				/>
+				<AuthZGuardContent checks={[IngestionKeyListPermission]}>
+					<Table
+						columns={columns}
+						dataSource={dataSource}
+						loading={isLoading || isRefetching}
+						showHeader={false}
+						onChange={handleTableChange}
+						pagination={{
+							pageSize: isSearching ? SEARCH_PAGE_SIZE : paginationParams?.per_page,
+							hideOnSinglePage: true,
+							showTotal: (total: number, range: number[]): string =>
+								`${range[0]}-${range[1]} of ${total} Ingestion keys`,
+							total: totalIngestionKeys,
+						}}
+						className="ingestion-keys-table"
+					/>
+				</AuthZGuardContent>
 			</div>
 
 			{/* Delete Key Modal */}
@@ -1713,33 +1884,46 @@ function MultiIngestionSettings(): JSX.Element {
 				destroyOnClose
 				footer={[
 					<Button
+						size="md"
 						key="cancel"
 						variant="ghost"
 						color="secondary"
 						prefix={<X size={16} />}
 						onClick={hideDeleteViewModal}
-						className="cancel-btn"
 					>
 						Cancel
 					</Button>,
-					<Button
+					<AuthZButton
+						size="md"
 						key="submit"
 						variant="solid"
-						color="destructive"
+						color="danger"
 						prefix={<Trash2 size={16} />}
 						loading={isDeleteingAPIKey}
 						onClick={onDeleteHandler}
-						className="delete-btn"
+						testId="ingestion-key-delete-btn"
+						checks={
+							isDeleteModalOpen && activeAPIKey?.id
+								? [buildIngestionKeyDeletePermission(activeAPIKey.id)]
+								: []
+						}
 					>
 						Delete Ingestion Key
-					</Button>,
+					</AuthZButton>,
 				]}
 			>
-				<Typography.Text className="delete-text">
+				<Typography
+					variant="paragraph"
+					size="base"
+					weight="regular"
+					color="inherit"
+					as="span"
+					textOverflow="wrap"
+				>
 					{t('delete_confirm_message', {
 						keyName: activeAPIKey?.name,
 					})}
-				</Typography.Text>
+				</Typography>
 			</Modal>
 
 			{/* Delete Limit Modal */}
@@ -1753,34 +1937,50 @@ function MultiIngestionSettings(): JSX.Element {
 				destroyOnClose
 				footer={[
 					<Button
+						size="md"
 						key="cancel"
 						variant="ghost"
 						color="secondary"
 						prefix={<X size={16} />}
 						onClick={hideDeleteLimitModal}
-						className="cancel-btn"
 					>
 						Cancel
 					</Button>,
-					<Button
+					<AuthZButton
+						size="md"
 						key="submit"
 						variant="solid"
-						color="destructive"
+						color="danger"
 						prefix={<Trash2 size={16} />}
 						loading={isDeletingLimit}
 						onClick={onDeleteLimitHandler}
-						className="delete-btn"
+						testId="ingestion-limit-delete-btn"
+						checks={
+							isDeleteLimitModalOpen && activeSignal?.id && activeAPIKey?.id
+								? [
+										buildIngestionLimitDeletePermission(activeSignal.id),
+										buildIngestionKeyDetachPermission(activeAPIKey.id),
+									]
+								: []
+						}
 					>
 						Delete Limit
-					</Button>,
+					</AuthZButton>,
 				]}
 			>
-				<Typography.Text className="delete-text">
+				<Typography
+					variant="paragraph"
+					size="base"
+					weight="regular"
+					color="inherit"
+					as="span"
+					textOverflow="wrap"
+				>
 					{t('delete_limit_confirm_message', {
 						limit_name: activeSignal?.signal,
 						keyName: activeAPIKey?.name,
 					})}
-				</Typography.Text>
+				</Typography>
 			</Modal>
 
 			{/* Edit Modal */}
@@ -1796,6 +1996,7 @@ function MultiIngestionSettings(): JSX.Element {
 				destroyOnClose
 				footer={[
 					<Button
+						size="md"
 						key="cancel"
 						variant="ghost"
 						color="secondary"
@@ -1804,15 +2005,23 @@ function MultiIngestionSettings(): JSX.Element {
 					>
 						Cancel
 					</Button>,
-					<Button
+					<AuthZButton
+						size="md"
+						color="primary"
 						key="submit"
 						variant="solid"
 						prefix={<Check size={14} />}
 						loading={isLoadingUpdateAPIKey}
 						onClick={onUpdateApiKey}
+						testId="ingestion-key-update-btn"
+						checks={
+							isEditModalOpen && activeAPIKey?.id
+								? [buildIngestionKeyUpdatePermission(activeAPIKey.id)]
+								: []
+						}
 					>
 						Update Ingestion Key
-					</Button>,
+					</AuthZButton>,
 				]}
 			>
 				<Form
@@ -1832,7 +2041,11 @@ function MultiIngestionSettings(): JSX.Element {
 						label="Name"
 						rules={[{ required: true }, { type: 'string', min: 6 }]}
 					>
-						<Input placeholder="Enter Ingestion Key name" disabled />
+						<Input
+							placeholder="Enter Ingestion Key name"
+							disabled
+							disabledTooltip={undefined}
+						/>
 					</Form.Item>
 
 					<Form.Item name="tags" label="Tags">
@@ -1864,6 +2077,7 @@ function MultiIngestionSettings(): JSX.Element {
 				destroyOnClose
 				footer={[
 					<Button
+						size="md"
 						key="cancel"
 						variant="ghost"
 						color="secondary"
@@ -1873,6 +2087,8 @@ function MultiIngestionSettings(): JSX.Element {
 						Cancel
 					</Button>,
 					<Button
+						size="md"
+						color="primary"
 						key="submit"
 						variant="solid"
 						testId="create-new-key"

@@ -8,9 +8,9 @@ import React, {
 import { useQueryClient } from 'react-query';
 import { Key, LayoutGrid, Plus, Trash2, X } from '@signozhq/icons';
 import { Button } from '@signozhq/ui/button';
-import { DrawerWrapper } from '@signozhq/ui/drawer';
-import { toast } from '@signozhq/ui/sonner';
-import { ToggleGroupSimple } from '@signozhq/ui/toggle-group';
+import { Drawer } from '@signozhq/ui/drawer';
+import { toast } from '@signozhq/ui/toast';
+import { ToggleGroup } from '@signozhq/ui/toggle-group';
 import { Skeleton } from 'antd';
 import { convertToApiError } from 'api/ErrorResponseHandlerForGeneratedAPIs';
 import {
@@ -38,6 +38,7 @@ import {
 	APIKeyCreatePermission,
 	buildSAAttachPermission,
 	buildSADeletePermission,
+	buildSAReadPermission,
 	buildSAUpdatePermission,
 } from 'lib/authz/hooks/useAuthZ/permissions/service-account.permissions';
 import {
@@ -369,61 +370,74 @@ function ServiceAccountDrawer({
 		setSelectedAccountId,
 	]);
 
-	const footer = useMemo(
+	const showFooter =
+		activeTab === ServiceAccountDrawerTab.Overview && !isDeleted && open;
+
+	const footerStart = useMemo(
 		() =>
-			activeTab === ServiceAccountDrawerTab.Overview && !isDeleted && open ? (
-				<div className="sa-drawer__footer">
-					<AuthZButton
-						checks={[buildSADeletePermission(selectedAccountId ?? '')]}
-						authZEnabled={!!selectedAccountId}
-						variant="link"
-						color="destructive"
-						onClick={(): void => {
-							void setIsDeleteOpen(true);
-						}}
-					>
-						<Trash2 size={12} />
-						Delete Service Account
-					</AuthZButton>
-					<div className="sa-drawer__footer-right">
-						<Button variant="outlined" color="secondary" onClick={handleClose}>
-							<X size={14} />
-							Cancel
-						</Button>
-						<AuthZButton
-							checks={[buildSAUpdatePermission(selectedAccountId ?? '')]}
-							authZEnabled={!!selectedAccountId}
-							variant="solid"
-							color="primary"
-							loading={isSaving}
-							disabled={!isDirty}
-							onClick={handleSave}
-						>
-							Save Changes
-						</AuthZButton>
-					</div>
-				</div>
+			showFooter ? (
+				<AuthZButton
+					size="md"
+					checks={[buildSADeletePermission(selectedAccountId ?? '')]}
+					authZEnabled={!!selectedAccountId}
+					variant="link"
+					color="danger"
+					onClick={(): void => {
+						void setIsDeleteOpen(true);
+					}}
+					prefix={<Trash2 size={12} />}
+					testId="sa-delete-btn"
+				>
+					Delete Service Account
+				</AuthZButton>
 			) : null,
-		[
-			activeTab,
-			isDeleted,
-			open,
-			selectedAccountId,
-			isSaving,
-			isDirty,
-			handleClose,
-			handleSave,
-			setIsDeleteOpen,
-		],
+		[showFooter, selectedAccountId, setIsDeleteOpen],
+	);
+
+	const footerActions = useMemo(
+		() =>
+			showFooter ? (
+				<>
+					<Button
+						size="md"
+						variant="outlined"
+						color="secondary"
+						onClick={handleClose}
+						prefix={<X size={14} />}
+					>
+						Cancel
+					</Button>
+					<AuthZButton
+						size="md"
+						checks={[
+							buildSAReadPermission(selectedAccountId ?? ''),
+							buildSAUpdatePermission(selectedAccountId ?? ''),
+						]}
+						authZEnabled={!!selectedAccountId}
+						variant="solid"
+						color="primary"
+						loading={isSaving}
+						disabled={!isDirty}
+						onClick={handleSave}
+						testId="sa-save-btn"
+					>
+						Save Changes
+					</AuthZButton>
+				</>
+			) : null,
+		[showFooter, selectedAccountId, isSaving, isDirty, handleClose, handleSave],
 	);
 
 	const body = (
 		<div className="sa-drawer__layout">
 			<div className="sa-drawer__tabs">
-				<ToggleGroupSimple
+				<ToggleGroup
+					variant="outlined"
+					color="secondary"
 					type="single"
 					value={activeTab}
 					size="sm"
+					testId="sa-tab"
 					onChange={(val: string): void => {
 						if (val) {
 							void setActiveTab(val as ServiceAccountDrawerTab);
@@ -433,28 +447,20 @@ function ServiceAccountDrawer({
 							}
 						}
 					}}
-					className="sa-drawer__tab-group"
 					items={[
 						{
 							value: ServiceAccountDrawerTab.Overview,
-							label: (
-								<>
-									<LayoutGrid size={14} />
-									Overview
-								</>
-							),
+							label: 'Overview',
+							prefix: <LayoutGrid size={14} />,
 						},
 						{
 							value: ServiceAccountDrawerTab.Keys,
-							label: (
-								<>
-									<Key size={14} />
-									Keys
-									{keys.length > 0 && (
-										<span className="sa-drawer__tab-count">{keys.length}</span>
-									)}
-								</>
-							),
+							label: 'Keys',
+							prefix: <Key size={14} />,
+							suffix:
+								keys.length > 0 ? (
+									<span className="sa-drawer__tab-count">{keys.length}</span>
+								) : undefined,
 						},
 					]}
 				/>
@@ -472,8 +478,9 @@ function ServiceAccountDrawer({
 						onClick={(): void => {
 							void setIsAddKeyOpen(true);
 						}}
+						prefix={<Plus size={12} />}
+						testId="sa-add-key-btn"
 					>
-						<Plus size={12} />
 						Add Key
 					</AuthZButton>
 				)}
@@ -537,20 +544,15 @@ function ServiceAccountDrawer({
 	);
 
 	return (
-		<DrawerWrapper
+		<Drawer
+			type="task"
+			stack="overlay"
 			open={open}
-			onOpenChange={(isOpen): void => {
-				if (!isOpen) {
-					handleClose();
-				}
-			}}
-			direction="right"
-			showCloseButton
-			showOverlay={false}
+			onClose={handleClose}
 			title="Service Account Details"
-			className="sa-drawer"
 			width="wide"
-			footer={footer}
+			footerPrefix={footerStart}
+			footerSuffix={footerActions}
 		>
 			{open && (
 				<>
@@ -559,7 +561,7 @@ function ServiceAccountDrawer({
 					<AddKeyModal />
 				</>
 			)}
-		</DrawerWrapper>
+		</Drawer>
 	);
 }
 

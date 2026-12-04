@@ -8,6 +8,7 @@ import (
 	"time"
 
 	signozstanzahelper "github.com/SigNoz/signoz-otel-collector/processor/signozlogspipelineprocessor/stanza/operator/helper"
+	"github.com/SigNoz/signoz/pkg/errors"
 	"github.com/SigNoz/signoz/pkg/query-service/model"
 	v3 "github.com/SigNoz/signoz/pkg/query-service/model/v3"
 	"github.com/SigNoz/signoz/pkg/query-service/utils"
@@ -17,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/entry"
 	. "github.com/smartystreets/goconvey/convey"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -211,6 +213,48 @@ func TestPreparePipelineProcessor(t *testing.T) {
 	}
 }
 
+func TestGetOperatorsRejectsEmptyTo(t *testing.T) {
+	testCases := []struct {
+		name   string
+		opType string
+	}{
+		{name: "Move", opType: "move"},
+		{name: "Copy", opType: "copy"},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := getOperators([]pipelinetypes.PipelineOperator{{
+				ID:      testCase.opType,
+				Type:    testCase.opType,
+				Name:    testCase.opType,
+				Enabled: true,
+				From:    "attributes.test",
+			}})
+			require.Error(t, err)
+			assert.True(t, errors.Asc(err, CodeFieldNilCheckType))
+		})
+	}
+}
+
+func TestFieldNotNilCheck(t *testing.T) {
+	testCases := []struct {
+		name      string
+		fieldPath string
+		expected  string
+	}{
+		{name: "NonASCIIMembership", fieldPath: `attributes["名前"]`, expected: `attributes["名前"] != nil`},
+		{name: "NonASCIINestedMembership", fieldPath: `attributes["a"]["名前"]`, expected: `attributes["a"] != nil && attributes["a"]["名前"] != nil`},
+		{name: "NonASCIIDotted", fieldPath: `attributes.名前`, expected: `attributes?.名前 != nil`},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			check, err := fieldNotNilCheck(testCase.fieldPath)
+			require.NoError(t, err)
+			assert.Equal(t, testCase.expected, check)
+		})
+	}
+}
+
 func TestNoCollectorErrorsFromProcessorsForMismatchedLogs(t *testing.T) {
 	require := require.New(t)
 
@@ -324,6 +368,17 @@ func TestNoCollectorErrorsFromProcessorsForMismatchedLogs(t *testing.T) {
 			makeTestLog("mismatching log", map[string]string{
 				"test_json": "bad json",
 			}),
+		}, {
+			"json parser should quietly ignore log with non JSON body",
+			pipelinetypes.PipelineOperator{
+				ID:        "json",
+				Type:      "json_parser",
+				Enabled:   true,
+				Name:      "json parser",
+				ParseFrom: "body",
+				ParseTo:   "attributes",
+			},
+			makeTestLog("plain text log", map[string]string{}),
 		}, {
 			"move parser should ignore non matching logs",
 			pipelinetypes.PipelineOperator{
@@ -894,8 +949,8 @@ func TestProcessJSONParser_WithFlatteningAndMapping(t *testing.T) {
 	require.Equal(t, 1, parentOp.MaxFlatteningDepth)
 	require.Nil(t, parentOp.Mapping) // Mapping should be removed
 	require.Nil(t, parent.Mapping)   // Mapping should be removed
-	require.Contains(t, parentOp.If, `isJSON(body)`)
-	require.Contains(t, parentOp.If, `type(body)`)
+	require.Empty(t, parentOp.If)
+	require.Equal(t, signozstanzahelper.SendOnErrorQuiet, parentOp.OnError)
 
 	require.Equal(t, 1+totalOps, len(ops))
 
@@ -951,7 +1006,8 @@ func TestProcessJSONParser_WithoutMapping(t *testing.T) {
 	require.True(t, op.EnableFlattening)
 	require.True(t, op.EnablePaths)
 	require.Equal(t, "parsed", op.PathPrefix)
-	require.Contains(t, op.If, `isJSON(body)`)
+	require.Empty(t, op.If)
+	require.Equal(t, signozstanzahelper.SendOnErrorQuiet, op.OnError)
 }
 
 func TestProcessJSONParser_Simple(t *testing.T) {
@@ -975,7 +1031,8 @@ func TestProcessJSONParser_Simple(t *testing.T) {
 	require.False(t, op.EnableFlattening)
 	require.False(t, op.EnablePaths)
 	require.Equal(t, "", op.PathPrefix)
-	require.Contains(t, op.If, `isJSON(body)`)
+	require.Empty(t, op.If)
+	require.Equal(t, signozstanzahelper.SendOnErrorQuiet, op.OnError)
 }
 
 func TestProcessJSONParser_InvalidType(t *testing.T) {

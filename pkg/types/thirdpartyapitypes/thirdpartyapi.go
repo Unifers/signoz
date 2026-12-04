@@ -13,15 +13,15 @@ type RuleConfig struct {
 }
 
 type ThirdPartyApiRequest struct {
-	Start      uint64               `json:"start"`
-	End        uint64               `json:"end"`
-	ShowIp     bool                 `json:"show_ip,omitempty"`
-	GroupByUrl bool                 `json:"group_by_url,omitempty"`
-	Domain     string               `json:"domain,omitempty"`
-	Endpoint   string               `json:"endpoint,omitempty"`
-	Filter     *qbtypes.Filter      `json:"filter,omitempty"`
-	GroupBy    []qbtypes.GroupByKey `json:"groupBy,omitempty"`
-	GlobalRule RuleConfig           `json:"globalRule,omitempty"`
+	Start      uint64                `json:"start"`
+	End        uint64                `json:"end"`
+	ShowIp     bool                  `json:"show_ip,omitempty"`
+	GroupByUrl bool                  `json:"group_by_url,omitempty"`
+	Domain     string                `json:"domain,omitempty"`
+	Endpoint   string                `json:"endpoint,omitempty"`
+	Filter     *qbtypes.Filter       `json:"filter,omitempty"`
+	GroupBy    []qbtypes.GroupByKey  `json:"groupBy,omitempty"`
+	GlobalRule RuleConfig            `json:"globalRule,omitempty"`
 	ApiRules   map[string]RuleConfig `json:"apiRules,omitempty"`
 }
 

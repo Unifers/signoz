@@ -2,14 +2,7 @@ import { VirtuosoMockContext } from 'react-virtuoso';
 import { mockQueryRangeV5WithLogsResponse } from '__tests__/query_range_v5.util';
 import { InfraMonitoringEntity } from 'container/InfraMonitoringK8sV2/constants';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
-import {
-	act,
-	fireEvent,
-	render,
-	RenderResult,
-	screen,
-	waitFor,
-} from 'tests/test-utils';
+import { act, fireEvent, render, screen, waitFor } from 'tests/test-utils';
 import { QueryRangePayloadV5 } from 'types/api/v5/queryRange';
 
 import EntityLogs from '../EntityLogs';
@@ -50,23 +43,23 @@ jest.mock(
 		},
 );
 
-jest.mock('container/TopNav/DateTimeSelectionV2/index.tsx', () => ({
+jest.mock('../../EntityDateTimeSelector/EntityDateTimeSelector', () => ({
 	__esModule: true,
-	default: ({
-		onTimeChange,
-	}: {
-		onTimeChange?: (interval: string, dateTimeRange?: [number, number]) => void;
-	}): JSX.Element => (
-		<button
-			type="button"
-			data-testid="mock-datetime-selection"
-			onClick={(): void => {
-				onTimeChange?.('5m');
-			}}
-		>
-			Select Time
-		</button>
+	default: (): JSX.Element => (
+		<div data-testid="mock-datetime-selection">Date Time</div>
 	),
+}));
+
+jest.mock('../../EntityDateTimeSelector/useEntityDetailsTime', () => ({
+	useEntityDetailsTime: (): {
+		timeRange: { startTime: number; endTime: number };
+		selectedInterval: string;
+		handleTimeChange: jest.Mock;
+	} => ({
+		timeRange: { startTime: 1, endTime: 2 },
+		selectedInterval: '5m',
+		handleTimeChange: jest.fn(),
+	}),
 }));
 
 describe('EntityLogs', () => {
@@ -84,20 +77,13 @@ describe('EntityLogs', () => {
 		});
 	});
 	it('should check if k8s logs pagination flows work properly', async () => {
-		let renderResult: RenderResult;
-		let scrollableElement: HTMLElement;
-
 		act(() => {
-			renderResult = render(
+			render(
 				<NuqsTestingAdapter
 					searchParams={`${K8S_ENTITY_LOGS_EXPRESSION_KEY}=k8s.pod.name+%3D+%22x%22`}
 				>
 					<VirtuosoMockContext.Provider value={{ viewportHeight: 500, itemHeight }}>
 						<EntityLogs
-							timeRange={{ startTime: 1, endTime: 2 }}
-							isModalTimeSelection={false}
-							handleTimeChange={jest.fn()}
-							selectedInterval="5m"
 							queryKey="test"
 							category={InfraMonitoringEntity.PODS}
 							initialExpression='k8s.pod.name = "x"'
@@ -118,19 +104,14 @@ describe('EntityLogs', () => {
 		});
 
 		await waitFor(async () => {
-			scrollableElement = renderResult.container.querySelector(
-				'[data-test-id="virtuoso-scroller"]',
-			) as HTMLElement;
+			const scrollableElement = screen.getByTestId(
+				'entity-logs-virtuoso-scroller',
+			);
+			scrollableElement.scrollTop = 99 * itemHeight;
 
-			expect(scrollableElement).not.toBeNull();
-
-			if (scrollableElement) {
-				scrollableElement.scrollTop = 99 * itemHeight;
-
-				act(() => {
-					fireEvent.scroll(scrollableElement);
-				});
-			}
+			act(() => {
+				fireEvent.scroll(scrollableElement);
+			});
 		});
 
 		await waitFor(() => {
@@ -156,19 +137,14 @@ describe('EntityLogs', () => {
 		});
 
 		await waitFor(async () => {
-			scrollableElement = renderResult.container.querySelector(
-				'[data-test-id="virtuoso-scroller"]',
-			) as HTMLElement;
+			const scrollableElement = screen.getByTestId(
+				'entity-logs-virtuoso-scroller',
+			);
+			scrollableElement.scrollTop = 199 * itemHeight;
 
-			expect(scrollableElement).not.toBeNull();
-
-			if (scrollableElement) {
-				scrollableElement.scrollTop = 199 * itemHeight;
-
-				act(() => {
-					fireEvent.scroll(scrollableElement);
-				});
-			}
+			act(() => {
+				fireEvent.scroll(scrollableElement);
+			});
 		});
 
 		await waitFor(() => {

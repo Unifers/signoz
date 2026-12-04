@@ -1,20 +1,25 @@
 import { QueryClient, QueryClientProvider } from 'react-query';
 import {
-	act,
-	fireEvent,
 	render,
 	RenderResult,
 	screen,
+	waitFor,
+	within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {
 	initialQueriesMap,
 	initialQueryBuilderFormValues,
 } from 'constants/queryBuilder';
-import { IUseDashboardVariablesReturn } from 'providers/Dashboard/store/dashboardVariables/dashboardVariablesStoreTypes';
+import { TelemetrytypesTelemetryFieldValuesDTO } from 'api/generated/services/sigNoz.schemas';
+import { DynamicVariableSuggestion } from 'providers/Dashboard/store/dynamicVariableSuggestions';
+import { useFieldKeysSuggestion } from 'hooks/querySuggestions/useFieldKeysSuggestion';
+import { useFieldValuesSuggestion } from 'hooks/querySuggestions/useFieldValuesSuggestion';
 import { QueryBuilderContext } from 'providers/QueryBuilder';
-import { IDashboardVariable } from 'types/api/dashboard/getAll';
 import { DataTypes } from 'types/api/queryBuilder/queryAutocompleteResponse';
+import { FieldDataType, TelemetryFieldKey } from 'types/api/v5/queryRange';
 import { DataSource } from 'types/common/queryBuilder';
+import { NO_DELAY_USER_EVENT } from 'tests/test-utils';
 
 import QueryBuilderSearchV2 from '../QueryBuilderSearchV2';
 
@@ -91,49 +96,37 @@ const renderWithContext = (props = {}): RenderResult => {
 	);
 };
 
-// Constants to fix linter errors
-const TYPE_TAG = 'tag';
-const IS_COLUMN_FALSE = false;
-const IS_JSON_FALSE = false;
+const getSearchCombobox = (): HTMLElement =>
+	within(screen.getByTestId('qb-search-select')).getByRole('combobox');
 
-const mockAggregateKeysData = {
-	payload: {
-		attributeKeys: [
-			{
-				key: 'http.status',
-				dataType: DataTypes.String,
-				type: TYPE_TAG,
-				id: 'http.status--string--tag--false',
-			},
-			{
-				key: 'service.name',
-				dataType: DataTypes.String,
-				type: TYPE_TAG,
-				isColumn: IS_COLUMN_FALSE,
-				isJSON: IS_JSON_FALSE,
-				id: 'service.name--string--tag--false',
-			},
-		],
+const mockFieldKeys: TelemetryFieldKey[] = [
+	{ name: 'http.status', fieldContext: 'attribute', fieldDataType: 'string' },
+	{ name: 'service.name', fieldContext: 'attribute', fieldDataType: 'string' },
+	{ name: 'name', fieldContext: 'span', fieldDataType: 'string' },
+	{ name: 'user.id', fieldContext: 'body', fieldDataType: 'string' },
+	{ name: 'isRoot', fieldContext: 'span', fieldDataType: 'bool' },
+	{
+		name: 'unmapped.attribute',
+		fieldContext: 'attribute',
+		fieldDataType: 'not-a-real-data-type' as FieldDataType,
 	},
-};
+];
 
-jest.mock('hooks/queryBuilder/useGetAggregateKeys', () => ({
-	useGetAggregateKeys: jest.fn(() => ({
-		data: mockAggregateKeysData,
+jest.mock('hooks/querySuggestions/useFieldKeysSuggestion', () => ({
+	useFieldKeysSuggestion: jest.fn(() => ({
+		data: mockFieldKeys,
 		isFetching: false,
 	})),
 }));
 
-const mockAggregateValuesData = {
-	payload: {
-		stringAttributeValues: ['200', '404', '500'],
-		numberAttributeValues: [200, 404, 500],
-	},
+const mockFieldValues: TelemetrytypesTelemetryFieldValuesDTO = {
+	stringValues: ['200', '404', '500'],
+	numberValues: [200, 404, 500],
 };
 
-jest.mock('hooks/queryBuilder/useGetAggregateValues', () => ({
-	useGetAggregateValues: jest.fn(() => ({
-		data: mockAggregateValuesData,
+jest.mock('hooks/querySuggestions/useFieldValuesSuggestion', () => ({
+	useFieldValuesSuggestion: jest.fn(() => ({
+		data: mockFieldValues,
 		isFetching: false,
 	})),
 }));
@@ -144,62 +137,39 @@ jest.mock('hooks/useSafeNavigate', () => ({
 	}),
 }));
 
-// Mock dashboard variables
-const dashboardVariables = {
-	service: {
-		id: 'service',
-		name: 'service',
-		type: 'DYNAMIC' as IDashboardVariable['type'],
-		dynamicVariablesAttribute: 'service.name',
-		description: '',
-		sort: 'DISABLED' as IDashboardVariable['sort'],
-		multiSelect: false,
-		showALLOption: false,
-	},
-};
+// Mock the dynamic variables the open dashboard would publish
+const dynamicVariableSuggestions = [
+	{ name: 'service', attribute: 'service.name' },
+];
 
-jest.mock('hooks/dashboard/useDashboardVariables', () => ({
-	useDashboardVariables: (): IUseDashboardVariablesReturn => ({
-		dashboardVariables: dashboardVariables,
-	}),
+jest.mock('hooks/dashboard/useDynamicVariableSuggestions', () => ({
+	useDynamicVariableSuggestions: (): DynamicVariableSuggestion[] =>
+		dynamicVariableSuggestions,
 }));
 
 describe('Suggestion Key -> Operator -> Value Flow', () => {
-	beforeEach(() => {
-		jest.clearAllMocks();
-	});
 	it('should complete full flow from key selection to value', async () => {
-		const { container } = renderWithContext();
+		const user = userEvent.setup(NO_DELAY_USER_EVENT);
+		renderWithContext();
 
-		// Get the combobox input specifically
-		const combobox = container.querySelector(
-			'.query-builder-search-v2 .ant-select-selection-search-input',
-		) as HTMLInputElement;
+		const combobox = getSearchCombobox();
 
 		// 1. Focus and type to trigger key suggestions
-		await act(async () => {
-			fireEvent.focus(combobox);
-			fireEvent.change(combobox, { target: { value: 'http.' } });
-		});
+		await user.click(combobox);
+		await user.type(combobox, 'http.');
 
 		// Wait for dropdown to appear
 		await screen.findByRole('listbox');
 
 		// 2. Select a key from suggestions
-		const statusOption = await screen.findByText('http.status');
-		await act(async () => {
-			fireEvent.click(statusOption);
-		});
+		await user.click(await screen.findByText('http.status'));
 
 		// Should show operator suggestions
 		expect(screen.getByText('=')).toBeInTheDocument();
 		expect(screen.getByText('!=')).toBeInTheDocument();
 
 		// 3. Select an operator
-		const equalsOption = screen.getByText('=');
-		await act(async () => {
-			fireEvent.click(equalsOption);
-		});
+		await user.click(screen.getByText('='));
 
 		// Should show value suggestions
 		expect(screen.getByText('200')).toBeInTheDocument();
@@ -207,17 +177,18 @@ describe('Suggestion Key -> Operator -> Value Flow', () => {
 		expect(screen.getByText('500')).toBeInTheDocument();
 
 		// 4. Select a value
-		const valueOption = screen.getByText('200');
-		await act(async () => {
-			fireEvent.click(valueOption);
-		});
+		await user.click(screen.getByText('200'));
 
 		// Verify final filter
 		expect(mockOnChange).toHaveBeenCalledWith(
 			expect.objectContaining({
 				items: expect.arrayContaining([
 					expect.objectContaining({
-						key: expect.objectContaining({ key: 'http.status' }),
+						key: expect.objectContaining({
+							key: 'http.status',
+							type: 'attribute',
+							dataType: 'string',
+						}),
 						op: '=',
 						value: '200',
 					}),
@@ -227,39 +198,52 @@ describe('Suggestion Key -> Operator -> Value Flow', () => {
 	});
 });
 
-describe('Dynamic Variable Suggestions', () => {
-	beforeEach(() => {
-		jest.clearAllMocks();
+describe('Operator suggestions for data types missing from the operators map', () => {
+	it('should fall back to universal operators for a non-canonical data type', async () => {
+		const user = userEvent.setup(NO_DELAY_USER_EVENT);
+		renderWithContext();
+
+		const combobox = getSearchCombobox();
+
+		await user.click(combobox);
+		await user.type(combobox, 'unmapped.');
+
+		await screen.findByRole('listbox');
+
+		await user.click(await screen.findByText('unmapped.attribute'));
+
+		expect(screen.getByText('=')).toBeInTheDocument();
+		expect(screen.getByText('!=')).toBeInTheDocument();
+		expect(screen.getByText('>')).toBeInTheDocument();
+		expect(screen.getByText('<')).toBeInTheDocument();
+
+		expect(screen.queryByText('REGEX')).not.toBeInTheDocument();
+
+		await user.click(screen.getByText('='));
+
+		expect(combobox).toHaveDisplayValue(/unmapped\.attribute =/);
 	});
+});
 
+describe('Dynamic Variable Suggestions', () => {
 	it('should suggest dynamic variable when key matches a variable attribute', async () => {
-		const { container } = renderWithContext();
+		const user = userEvent.setup(NO_DELAY_USER_EVENT);
+		renderWithContext();
 
-		// Get the combobox input
-		const combobox = container.querySelector(
-			'.query-builder-search-v2 .ant-select-selection-search-input',
-		) as HTMLInputElement;
+		const combobox = getSearchCombobox();
 
 		// Focus and type to trigger key suggestions for service.name
-		await act(async () => {
-			fireEvent.focus(combobox);
-			fireEvent.change(combobox, { target: { value: 'service.' } });
-		});
+		await user.click(combobox);
+		await user.type(combobox, 'service.');
 
 		// Wait for dropdown to appear
 		await screen.findByRole('listbox');
 
 		// Select service.name key from suggestions
-		const serviceNameOption = await screen.findByText('service.name');
-		await act(async () => {
-			fireEvent.click(serviceNameOption);
-		});
+		await user.click(await screen.findByText('service.name'));
 
 		// Select equals operator
-		await act(async () => {
-			const equalsOption = screen.getByText('=');
-			fireEvent.click(equalsOption);
-		});
+		await user.click(screen.getByText('='));
 
 		// Should show value suggestions including the dynamic variable
 		// For 'service.name', we expect to see '$service' as the first suggestion
@@ -271,9 +255,7 @@ describe('Dynamic Variable Suggestions', () => {
 		expect(screen.getByText('404')).toBeInTheDocument();
 
 		// Select the variable suggestion
-		await act(async () => {
-			fireEvent.click(variableSuggestion);
-		});
+		await user.click(variableSuggestion);
 
 		// Verify the query was updated with the variable as value
 		expect(mockOnChange).toHaveBeenCalledWith(
@@ -283,6 +265,143 @@ describe('Dynamic Variable Suggestions', () => {
 						key: expect.objectContaining({ key: 'service.name' }),
 						op: '=',
 						value: '$service',
+					}),
+				]),
+			}),
+		);
+	});
+});
+
+describe('Filter chips', () => {
+	const CHIP_LABEL = 'http.status = 200';
+	const queryWithFilter = {
+		...defaultProps.query,
+		filters: {
+			op: 'AND',
+			items: [
+				{
+					id: 'f1',
+					key: {
+						key: 'http.status',
+						dataType: DataTypes.String,
+						type: 'tag',
+						id: 'http.status--string--tag--false',
+					},
+					op: '=',
+					value: '200',
+				},
+			],
+		},
+	};
+
+	beforeEach(() => {
+		mockOnChange.mockClear();
+	});
+
+	it('removes the filter once when the chip close button is clicked', async () => {
+		const user = userEvent.setup(NO_DELAY_USER_EVENT);
+		renderWithContext({ query: queryWithFilter });
+
+		await user.click(
+			screen.getByRole('button', { name: `Remove ${CHIP_LABEL}` }),
+		);
+
+		expect(mockOnChange).toHaveBeenCalledTimes(1);
+		expect(mockOnChange).toHaveBeenCalledWith(
+			expect.objectContaining({ items: [] }),
+		);
+	});
+
+	it('moves the filter into the search input when the chip body is clicked', async () => {
+		const user = userEvent.setup(NO_DELAY_USER_EVENT);
+		renderWithContext({ query: queryWithFilter });
+
+		await user.click(screen.getByText(CHIP_LABEL));
+
+		expect(
+			screen.queryByRole('button', { name: `Remove ${CHIP_LABEL}` }),
+		).not.toBeInTheDocument();
+		expect(getSearchCombobox()).toHaveDisplayValue(CHIP_LABEL);
+	});
+});
+
+describe('Key fetch context', () => {
+	it('limits keys to the aggregate attribute context, as the resource filter needs', () => {
+		renderWithContext({
+			query: {
+				...defaultProps.query,
+				aggregateAttribute: {
+					...defaultProps.query.aggregateAttribute,
+					type: 'resource',
+				},
+			},
+		});
+
+		expect(useFieldKeysSuggestion).toHaveBeenLastCalledWith(
+			expect.objectContaining({ fieldContext: 'resource' }),
+			undefined,
+			expect.anything(),
+		);
+	});
+
+	it('fetches keys from every context when the aggregate attribute has no type', () => {
+		renderWithContext();
+
+		expect(useFieldKeysSuggestion).toHaveBeenLastCalledWith(
+			expect.objectContaining({ fieldContext: undefined }),
+			undefined,
+			expect.anything(),
+		);
+	});
+});
+
+describe('Keys the legacy filter builders cannot read', () => {
+	it('does not suggest body JSON keys or span search scope selectors', async () => {
+		const user = userEvent.setup(NO_DELAY_USER_EVENT);
+		renderWithContext();
+
+		const combobox = getSearchCombobox();
+		await user.click(combobox);
+		await user.type(combobox, 'user');
+		await screen.findByRole('listbox');
+
+		await expect(screen.findByText('http.status')).resolves.toBeInTheDocument();
+		expect(screen.queryByText('user.id')).not.toBeInTheDocument();
+		expect(screen.queryByText('isRoot')).not.toBeInTheDocument();
+	});
+});
+
+describe('Span field keys', () => {
+	it('marks span fields as columns and looks up their values in the span context', async () => {
+		const user = userEvent.setup(NO_DELAY_USER_EVENT);
+		renderWithContext();
+
+		const combobox = getSearchCombobox();
+		await user.click(combobox);
+		await user.type(combobox, 'nam');
+		await screen.findByRole('listbox');
+		await user.click(await screen.findByText('name'));
+		await user.click(screen.getByText('='));
+
+		await waitFor(() =>
+			expect(jest.mocked(useFieldValuesSuggestion)).toHaveBeenLastCalledWith(
+				expect.objectContaining({ name: 'name', fieldContext: 'span' }),
+				undefined,
+				expect.anything(),
+			),
+		);
+
+		await user.click(screen.getByText('200'));
+
+		expect(mockOnChange).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				items: expect.arrayContaining([
+					expect.objectContaining({
+						key: expect.objectContaining({
+							key: 'name',
+							type: 'span',
+							isColumn: true,
+						}),
 					}),
 				]),
 			}),

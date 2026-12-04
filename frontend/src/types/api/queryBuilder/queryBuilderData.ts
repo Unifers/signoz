@@ -1,13 +1,16 @@
+import { Querybuildertypesv5BucketOptionsDTO } from 'api/generated/services/sigNoz.schemas';
 import { TelemetryFieldKey } from 'api/v5/v5';
-import { Format } from 'container/NewWidget/RightContainer/types';
+import { Format } from 'constants/formats/types';
 import { EQueryType } from 'types/common/dashboard';
 import {
+	BuilderQuerySource,
 	DataSource,
 	QueryBuilderData,
 	ReduceOperators,
 } from 'types/common/queryBuilder';
 
 import {
+	BuilderQueryType,
 	Filter,
 	Having as HavingV5,
 	LogAggregation,
@@ -27,6 +30,8 @@ export interface IBuilderFormula {
 	having?: Having[];
 	stepInterval?: number;
 	orderBy?: OrderByPayload[];
+	/** Heatmap only. */
+	bucketOptions?: Querybuildertypesv5BucketOptionsDTO;
 }
 
 export type IBuilderTraceOperator = IBuilderQuery;
@@ -49,20 +54,10 @@ export type Having = {
 	value: number | number[];
 };
 
-export type HavingForm = Omit<Having, 'value'> & {
-	value: string[];
-};
-
 export type OrderByPayload = {
 	columnName: string;
 	order: string;
 };
-
-export interface QueryFunctionProps {
-	name: string;
-	args: (string | number)[];
-	namedArgs?: Record<string, any>;
-}
 
 // Type for query builder
 export type IBuilderQuery = {
@@ -89,7 +84,10 @@ export type IBuilderQuery = {
 	pageSize?: number;
 	offset?: number;
 	selectColumns?: BaseAutocompleteData[] | TelemetryFieldKey[];
-	source?: 'meter' | '';
+	source?: BuilderQuerySource;
+	builderQueryType?: BuilderQueryType;
+	/** Heatmap only. */
+	bucketOptions?: Querybuildertypesv5BucketOptionsDTO;
 };
 
 export interface IClickHouseQuery {
@@ -109,6 +107,8 @@ export interface Query {
 	queryType: EQueryType;
 	promql: IPromQLQuery[];
 	builder: QueryBuilderData;
+	/** AI Query Builder queries; absent until the AI tab is used. */
+	builder_ai_query?: QueryBuilderData;
 	clickhouse_sql: IClickHouseQuery[];
 	id: string;
 	unit?: Format['id'];

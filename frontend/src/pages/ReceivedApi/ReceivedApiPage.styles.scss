@@ -87,11 +87,6 @@
 		}
 	}
 
-	.service-badge {
-		font-family: var(--font-mono, monospace);
-		font-size: 12px;
-	}
-
 	.custom-progress-container {
 		display: flex;
 		flex-direction: column;
@@ -253,13 +248,6 @@
 			font-size: 16px;
 			font-weight: 600;
 			color: var(--l1-foreground);
-		}
-
-		.service-tag {
-			margin-left: 4px;
-			font-family: var(--font-mono, monospace);
-			font-size: 11px;
-			border-radius: 4px;
 		}
 	}
 

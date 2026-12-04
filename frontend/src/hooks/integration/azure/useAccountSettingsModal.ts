@@ -6,9 +6,8 @@ import {
 	useMemo,
 	useState,
 } from 'react';
-import { toast } from '@signozhq/ui/sonner';
-import { Form } from 'antd';
-import { FormInstance } from 'antd/lib';
+import { toast } from '@signozhq/ui/toast';
+import { Form, FormInstance } from 'antd';
 import { useUpdateAccount } from 'api/generated/services/cloudintegration';
 import { INTEGRATION_TYPES } from 'container/Integrations/constants';
 import { CloudAccount } from 'container/Integrations/types';
@@ -39,8 +38,12 @@ export function useAccountSettingsModal({
 }: UseAccountSettingsModalProps): UseAccountSettingsModal {
 	const [form] = Form.useForm();
 	const { mutate: updateAccount, isLoading } = useUpdateAccount();
+	// `account.config` is the shared per-provider union (Azure | AWS | GCP).
+	// Narrow to Azure by `resource_groups` (Azure-only) rather than
+	// `deployment_region`, which GCP also has — so it no longer identifies
+	// Azure uniquely.
 	const accountConfig = useMemo(
-		() => ('deployment_region' in account.config ? account.config : null),
+		() => ('resource_groups' in account.config ? account.config : null),
 		[account.config],
 	);
 	const [resourceGroups, setResourceGroups] = useState<string[]>(
@@ -101,7 +104,8 @@ export function useAccountSettingsModal({
 						});
 					},
 					onError: (error) => {
-						toast.error('Failed to update account settings', {
+						toast.danger('Failed to update account settings', {
+							action: { label: 'Dismiss' },
 							description: error?.message,
 							position: 'bottom-right',
 						});

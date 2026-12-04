@@ -11,12 +11,8 @@ import {
 } from 'react';
 import { Badge } from '@signozhq/ui/badge';
 import { Button } from '@signozhq/ui/button';
-import {
-	TooltipRoot,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from '@signozhq/ui/tooltip';
+import { usePopoverHandle } from '@signozhq/ui/popover';
+import { Tooltip } from '@signozhq/ui/tooltip';
 import {
 	createColumnHelper,
 	flexRender,
@@ -25,15 +21,20 @@ import {
 } from '@tanstack/react-table';
 import { useVirtualizer, Virtualizer } from '@tanstack/react-virtual';
 import cx from 'classnames';
-import HttpStatusBadge from 'components/HttpStatusBadge/HttpStatusBadge';
 import TimelineV3 from 'components/TimelineV3/TimelineV3';
-import { convertTimeToRelevantUnit } from 'container/TraceDetail/utils';
+import { convertTimeToRelevantUnit } from 'utils/traceUtils';
 import { useCopySpanLink } from 'hooks/trace/useCopySpanLink';
 import { useIsDarkMode } from 'hooks/useDarkMode';
 import { useSafeNavigate } from 'hooks/useSafeNavigate';
-import useUrlQuery from 'hooks/useUrlQuery';
+import { getUnstableCurrentSearchParams } from 'utils/getUnstableCurrentSearchParams';
 import { colorToRgb } from 'lib/uPlotLib/utils/generateColor';
-import { ChevronDown, ChevronRight, Link, ListPlus } from '@signozhq/icons';
+import {
+	ChevronDown,
+	ChevronRight,
+	Link,
+	ListPlus,
+	Sparkle,
+} from '@signozhq/icons';
 import { useTraceStore } from 'pages/TraceDetailsV3/stores/traceStore';
 import { resolveSpanColor } from 'pages/TraceDetailsV3/utils';
 import { useBoundaryPagination } from 'pages/TraceDetailsV3/TraceWaterfall/hooks/useBoundaryPagination';
@@ -44,6 +45,8 @@ import { toFixed } from 'utils/toFixed';
 
 import { EventTooltipContent } from '../../../SpanHoverCard/EventTooltipContent';
 import { SpanHoverCard } from '../../../SpanHoverCard/SpanHoverCard';
+import SpanHintBadge from '../../../SpanHintBadge/SpanHintBadge';
+import { isAiSpan } from '../../../utils/aiTraceUtils';
 import AddSpanToFunnelModal from '../../AddSpanToFunnelModal/AddSpanToFunnelModal';
 import { IInterestedSpan } from '../../types';
 
@@ -105,31 +108,26 @@ const LazyEventDotPopover = memo(function LazyEventDotPopover({
 	const eventTimeMs = event.timeUnixNano / 1e6;
 
 	return (
-		<TooltipProvider>
-			<TooltipRoot
-				open
-				onOpenChange={(open: boolean): void => {
-					if (!open) {
-						setShowPopover(false);
-					}
-				}}
-			>
-				<TooltipTrigger asChild>{dot}</TooltipTrigger>
-				<TooltipContent className={styles.popover}>
-					<EventTooltipContent
-						eventName={event.name}
-						timeOffsetMs={eventTimeMs - spanTimestamp}
-						isError={isError}
-						attributeMap={event.attributeMap || {}}
-					/>
-				</TooltipContent>
-			</TooltipRoot>
-		</TooltipProvider>
+		<Tooltip
+			title={
+				<EventTooltipContent
+					eventName={event.name}
+					timeOffsetMs={eventTimeMs - spanTimestamp}
+					isError={isError}
+					attributeMap={event.attributeMap || {}}
+				/>
+			}
+		>
+			{dot}
+		</Tooltip>
 	);
 });
 
 // css config
 const CONNECTOR_WIDTH = 30;
+
+// A fast scroll sweeps dozens of rows; none of them should flash a hover card.
+const SPAN_HOVER_CARD_DELAY_MS = 500;
 const VERTICAL_CONNECTOR_WIDTH = 1;
 
 interface SpanStateClasses {
@@ -202,7 +200,7 @@ const SpanOverview = memo(function SpanOverview({
 	filteredSpanIds: string[];
 	isFilterActive: boolean;
 	onAddSpanToFunnel: (span: SpanV3) => void;
-	onHoverEnter: (spanId: string) => void;
+	onHoverEnter: (spanId: string, row: HTMLElement, span: SpanV3) => void;
 	onHoverLeave: () => void;
 }): JSX.Element {
 	const isRootSpan = span.level === 0;
@@ -261,8 +259,11 @@ const SpanOverview = memo(function SpanOverview({
 				[styles.isDimmed]: isDimmed,
 			})}
 			data-span-state={spanState}
+			data-testid={`span-overview-${span.span_id}`}
 			onClick={(): void => handleSpanClick(span)}
-			onMouseEnter={(): void => onHoverEnter(span.span_id)}
+			onMouseEnter={(event): void =>
+				onHoverEnter(span.span_id, event.currentTarget, span)
+			}
 			onMouseLeave={(): void => onHoverLeave()}
 		>
 			{/* Tree connector lines — always draw vertical lines at all ancestor levels + L-connector */}
@@ -322,20 +323,31 @@ const SpanOverview = memo(function SpanOverview({
 			<span className={styles.subtreeCountSlot}>
 				{span.has_children && (
 					<span className={styles.subtreeCount}>
-						<Badge color="vanilla">{span.sub_tree_node_count}</Badge>
+						<Badge variant="solid" color="secondary">
+							{span.sub_tree_node_count}
+						</Badge>
 					</span>
 				)}
 			</span>
 
 			{/* Colored service dot */}
-			<span
-				className={cx(styles.treeIcon, { [styles.hasError]: span.has_error })}
-				style={
-					{
-						'--service-dot-color': effectiveColor,
-					} as React.CSSProperties
-				}
-			/>
+			{isAiSpan(span) ? (
+				<Sparkle
+					size={10}
+					color={effectiveColor}
+					fill={effectiveColor}
+					className={styles.aiSpanIcon}
+				/>
+			) : (
+				<span
+					className={cx(styles.treeIcon, { [styles.hasError]: span.has_error })}
+					style={
+						{
+							'--service-dot-color': effectiveColor,
+						} as React.CSSProperties
+					}
+				/>
+			)}
 
 			{/* Span name + service name */}
 			<span className={styles.treeLabel}>
@@ -345,40 +357,31 @@ const SpanOverview = memo(function SpanOverview({
 
 			{/* Action buttons — shown on hover via CSS, right-aligned */}
 			<span className={styles.rowActions}>
-				<TooltipProvider delayDuration={200}>
-					<TooltipRoot>
-						<TooltipTrigger asChild>
-							<Button
-								variant="ghost"
-								size="icon"
-								color="secondary"
-								className={styles.actionBtn}
-								onClick={onSpanCopy}
-							>
-								<Link size={12} />
-							</Button>
-						</TooltipTrigger>
-						<TooltipContent className={styles.actionTooltip}>
-							Copy Span Link
-						</TooltipContent>
-					</TooltipRoot>
-					<TooltipRoot>
-						<TooltipTrigger asChild>
-							<Button
-								variant="ghost"
-								size="icon"
-								color="secondary"
-								className={styles.actionBtn}
-								onClick={handleFunnelClick}
-							>
-								<ListPlus size={12} />
-							</Button>
-						</TooltipTrigger>
-						<TooltipContent className={styles.actionTooltip}>
-							Add to Trace Funnel
-						</TooltipContent>
-					</TooltipRoot>
-				</TooltipProvider>
+				<Tooltip title="Copy Span Link">
+					<Button
+						aria-label="Copy span link"
+						variant="ghost"
+						size="sm"
+						icon
+						color="secondary"
+						onClick={onSpanCopy}
+					>
+						<Link size={12} />
+					</Button>
+				</Tooltip>
+				<Tooltip title="Add to Trace Funnel">
+					<Button
+						aria-label="Add to Trace Funnel"
+						testId="span-add-to-funnel-btn"
+						variant="ghost"
+						size="sm"
+						icon
+						color="secondary"
+						onClick={handleFunnelClick}
+					>
+						<ListPlus size={12} />
+					</Button>
+				</Tooltip>
 			</span>
 		</div>
 	);
@@ -440,6 +443,7 @@ export const SpanDuration = memo(function SpanDuration({
 				[styles.isSelectedNonMatching]: isSelectedNonMatching,
 				[styles.isDimmed]: isDimmed,
 			})}
+			data-testid={`span-duration-${span.span_id}`}
 			onClick={(): void => handleSpanClick(span)}
 		>
 			<div
@@ -566,33 +570,45 @@ function Success(props: ISuccessProps): JSX.Element {
 		prevHoveredSpanIdRef.current = spanId;
 	}, []);
 
-	// Hover-card state — single popover anchored at the sidebar/timeline
-	// boundary, Y tracks the hovered row. Set after a 500 ms debounce so fast
-	// scrolls/cursor sweeps don't fire the card.
-	const [hoveredSpanId, setHoveredSpanId] = useState<string | null>(null);
+	// One card for the whole waterfall, shown against whichever row the pointer is on. The
+	// delay is ours rather than the popover's: a fast scroll sweeps dozens of rows, and none of
+	// them should flash a card.
+	const hoverCard = usePopoverHandle<SpanV3>();
 	const hoverDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	const handleRowMouseEnter = useCallback(
-		(spanId: string): void => {
+		(spanId: string, row: HTMLElement, span: SpanV3): void => {
 			applyHoverClass(spanId);
+
 			if (hoverDelayTimerRef.current) {
 				clearTimeout(hoverDelayTimerRef.current);
 			}
-			hoverDelayTimerRef.current = setTimeout(() => {
-				setHoveredSpanId(spanId);
-			}, 500);
+			hoverDelayTimerRef.current = setTimeout(
+				() => hoverCard.showAt(row, span),
+				SPAN_HOVER_CARD_DELAY_MS,
+			);
 		},
-		[applyHoverClass],
+		[applyHoverClass, hoverCard],
 	);
 
 	const handleRowMouseLeave = useCallback((): void => {
 		applyHoverClass(null);
+
 		if (hoverDelayTimerRef.current) {
 			clearTimeout(hoverDelayTimerRef.current);
 			hoverDelayTimerRef.current = null;
 		}
-		setHoveredSpanId(null);
-	}, [applyHoverClass]);
+		hoverCard.close();
+	}, [applyHoverClass, hoverCard]);
+
+	useEffect(
+		() => (): void => {
+			if (hoverDelayTimerRef.current) {
+				clearTimeout(hoverDelayTimerRef.current);
+			}
+		},
+		[],
+	);
 
 	const handleCollapseUncollapse = useCallback(
 		(spanId: string, collapse: boolean) => {
@@ -680,19 +696,19 @@ function Success(props: ISuccessProps): JSX.Element {
 		setSelectedSpanToAddToFunnel(span);
 	}, []);
 
-	const urlQuery = useUrlQuery();
 	const { safeNavigate } = useSafeNavigate();
 
 	const handleSpanClick = useCallback(
 		(span: SpanV3): void => {
 			setSelectedSpan(span);
+			const params = getUnstableCurrentSearchParams();
 			if (span?.span_id) {
-				urlQuery.set('spanId', span?.span_id);
+				params.set('spanId', span?.span_id);
 			}
 
-			safeNavigate({ search: urlQuery.toString() });
+			safeNavigate({ search: params.toString() }, { replace: true });
 		},
-		[setSelectedSpan, urlQuery, safeNavigate],
+		[setSelectedSpan, safeNavigate],
 	);
 
 	// Left side columns using TanStack React Table (extensible for future columns)
@@ -841,14 +857,9 @@ function Success(props: ISuccessProps): JSX.Element {
 	const virtualItems = virtualizer.getVirtualItems();
 	const leftRows = leftTable.getRowModel().rows;
 
-	const handleHoverCardOpenChange = useCallback((open: boolean): void => {
-		if (!open) {
-			setHoveredSpanId(null);
-		}
-	}, []);
-
 	return (
 		<div className={styles.root}>
+			<SpanHoverCard handle={hoverCard} traceStartTime={traceMetadata.startTime} />
 			{isFetching && <div className={styles.loadingBar} />}
 			<div className={styles.splitPanel} ref={scrollContainerRef}>
 				{/* Sticky header row */}
@@ -888,14 +899,6 @@ function Success(props: ISuccessProps): JSX.Element {
 						ref={loadMoreBottomSentinelRef}
 						className={cx(styles.loadMoreSentinel, styles.loadMoreSentinelBottom)}
 					/>
-					<SpanHoverCard
-						hoveredSpanId={hoveredSpanId}
-						onOpenChange={handleHoverCardOpenChange}
-						anchorLeft={sidebarWidth}
-						rowHeight={ROW_HEIGHT}
-						spans={spans}
-						traceStartTime={traceMetadata.startTime}
-					/>
 					{/* Left panel - table with horizontal scroll */}
 					<ResizableBox
 						handle="right"
@@ -924,7 +927,9 @@ function Success(props: ISuccessProps): JSX.Element {
 												height: ROW_HEIGHT,
 												transform: `translateY(${virtualRow.start}px)`,
 											}}
-											onMouseEnter={(): void => handleRowMouseEnter(span.span_id)}
+											onMouseEnter={(event): void =>
+												handleRowMouseEnter(span.span_id, event.currentTarget, span)
+											}
 											onMouseLeave={handleRowMouseLeave}
 										>
 											{row.getVisibleCells().map((cell) => (
@@ -971,9 +976,7 @@ function Success(props: ISuccessProps): JSX.Element {
 									onMouseLeave={(): void => applyHoverClass(null)}
 									onClick={(): void => handleSpanClick(span)}
 								>
-									{span.response_status_code && (
-										<HttpStatusBadge statusCode={span.response_status_code} />
-									)}
+									<SpanHintBadge span={span} />
 								</div>
 							);
 						})}

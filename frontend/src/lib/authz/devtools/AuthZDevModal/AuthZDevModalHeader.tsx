@@ -1,7 +1,7 @@
 import { Search } from '@signozhq/icons';
 import { Button } from '@signozhq/ui/button';
 import { Input } from '@signozhq/ui/input';
-import { SelectSimple } from '@signozhq/ui/select';
+import { Select } from '@signozhq/ui/select';
 import { useCallback } from 'react';
 
 import { BrandedPermission } from '../../hooks/useAuthZ/types';
@@ -49,6 +49,13 @@ export function AuthZDevModalHeader({
 		clearAllOverrides(hasActiveFilter ? filteredPermissions : undefined);
 	}, [clearAllOverrides, hasActiveFilter, filteredPermissions]);
 
+	const noPermissionsReason = hasActiveFilter
+		? 'No permissions match the filter'
+		: 'No permissions to change';
+	const noOverridesReason = hasActiveFilter
+		? 'No filtered permission is overridden'
+		: 'No permission is overridden';
+
 	return (
 		<div className={styles.header}>
 			<div className={styles.searchRow}>
@@ -59,44 +66,49 @@ export function AuthZDevModalHeader({
 						onChange={(e): void => setSearch(e.target.value)}
 						prefix={<Search size={14} className={styles.searchIcon} />}
 						aria-label="Search permissions"
-						data-testid="authz-dev-search"
+						testId="authz-dev-search"
 					/>
 				</div>
 				<div className={styles.filter}>
-					<SelectSimple
-						items={resourceFilterItems}
+					<Select
+						aria-label="Filter by resource"
+						placeholder="Filter by resource"
+						items={resourceFilterItems.map(({ value, label }) => ({
+							type: 'item' as const,
+							value,
+							label,
+						}))}
 						value={resourceFilter}
-						onChange={(value): void => setResourceFilter(value as string)}
+						onChange={setResourceFilter}
 						testId="authz-dev-resource-filter"
-						withPortal={false}
 					/>
 				</div>
 			</div>
 			<div className={styles.actionsRow}>
 				<Button
-					className={styles.actionButton}
-					variant="outlined"
+					disabledTooltip={noPermissionsReason}
+					variant="solid"
 					color="success"
 					size="sm"
 					onClick={handleGrantAll}
 					disabled={filteredPermissions.length === 0}
-					data-testid="authz-dev-grant-all"
+					testId="authz-dev-grant-all"
 				>
 					{hasActiveFilter ? 'Grant filtered' : 'Grant all'}
 				</Button>
 				<Button
-					className={styles.actionButton}
-					variant="outlined"
-					color="error"
+					disabledTooltip={noPermissionsReason}
+					variant="solid"
+					color="danger"
 					size="sm"
 					onClick={handleDenyAll}
 					disabled={filteredPermissions.length === 0}
-					data-testid="authz-dev-deny-all"
+					testId="authz-dev-deny-all"
 				>
 					{hasActiveFilter ? 'Deny filtered' : 'Deny all'}
 				</Button>
 				<Button
-					className={styles.actionButton}
+					disabledTooltip={noOverridesReason}
 					variant="outlined"
 					color="secondary"
 					size="sm"
@@ -104,7 +116,7 @@ export function AuthZDevModalHeader({
 					disabled={
 						hasActiveFilter ? filteredOverrideCount === 0 : overrideCount === 0
 					}
-					data-testid="authz-dev-clear-all"
+					testId="authz-dev-clear-all"
 				>
 					{hasActiveFilter
 						? `Clear filtered (${filteredOverrideCount})`

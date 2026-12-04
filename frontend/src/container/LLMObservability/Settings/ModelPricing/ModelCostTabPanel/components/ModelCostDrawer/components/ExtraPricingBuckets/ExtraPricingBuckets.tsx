@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@signozhq/ui/button';
 import { Input } from '@signozhq/ui/input';
-import { SelectSimple } from '@signozhq/ui/select';
+import { Select } from '@signozhq/ui/select';
 import { Typography } from '@signozhq/ui/typography';
 import { Plus, Trash2 } from '@signozhq/icons';
 import { LlmpricingruletypesLLMPricingRuleCacheModeDTO as CacheModeDTO } from 'api/generated/services/sigNoz.schemas';
@@ -67,25 +67,40 @@ function ExtraPricingBuckets({
 	return (
 		<div className={cx(styles.extraBucketsSection, styles.drawerSection)}>
 			<div className={styles.extraBucketsSectionHead}>
-				<Typography.Text as="span" size="small" color="muted">
-					Extra pricing buckets
-				</Typography.Text>
-				<Typography.Text as="span" size="small" color="muted">
-					optional
-				</Typography.Text>
+				<span className={styles.fieldLabel}>Extra Pricing Buckets</span>
+				<Typography
+					variant="paragraph"
+					size="small"
+					weight="regular"
+					color="secondary"
+					as="span"
+					textOverflow="wrap"
+				>
+					Optional
+				</Typography>
 			</div>
 
 			{addedBuckets.map((bucket) => (
 				<div className={styles.bucketRow} key={bucket.key}>
-					<Typography.Text as="span" className={styles.bucketRowName}>
-						{bucket.label}
-					</Typography.Text>
+					<span className={styles.bucketRowName}>
+						<Typography
+							variant="paragraph"
+							size="base"
+							weight="regular"
+							color="inherit"
+							as="span"
+							textOverflow="wrap"
+						>
+							{bucket.label}
+						</Typography>
+					</span>
 					<Input
 						type="number"
 						min={0}
 						step={0.01}
 						value={pricing[bucket.key] ?? ''}
 						disabled={isReadOnly}
+						disabledTooltip={undefined}
 						onChange={(e): void =>
 							// Clearing the field is allowed — the row stays mounted because
 							// presence is tracked in `addedKeys`, not the value. Removal is
@@ -95,36 +110,47 @@ function ExtraPricingBuckets({
 						testId={`drawer-${bucket.testId}-cost`}
 					/>
 					<Tooltip title="Pricing per 1M tokens" placement="left">
-						<Typography.Text size="xs" color="muted">
+						<Typography
+							variant="paragraph"
+							size="small"
+							weight="regular"
+							color="secondary"
+							as="span"
+							textOverflow="visible"
+						>
 							1M
-						</Typography.Text>
+						</Typography>
 					</Tooltip>
 
 					{!isReadOnly && (
 						<Button
-							size="icon"
-							variant="ghost"
-							color="destructive"
+							size="md"
+							icon
+							variant="link"
+							color="danger"
 							onClick={(): void => removeBucket(bucket.key)}
 							aria-label={`Remove ${bucket.label}`}
-							data-testid={`drawer-remove-${bucket.testId}`}
-							prefix={<Trash2 size={14} />}
-						/>
+							testId={`drawer-remove-${bucket.testId}`}
+						>
+							<Trash2 size={14} />
+						</Button>
 					)}
 				</div>
 			))}
 
 			{addedBuckets.length > 0 && (
 				<div className={cx(styles.pricingField, styles.cacheModeField)}>
-					<label htmlFor="cache-mode">Cache mode</label>
-					<SelectSimple
+					<label htmlFor="cache-mode" className={styles.fieldLabel}>
+						Cache mode
+					</label>
+					<Select
 						id="cache-mode"
 						value={pricing.cacheMode}
 						items={CACHE_MODE_OPTIONS}
-						onChange={(v): void => onChange({ cacheMode: v as CacheModeDTO })}
+						placeholder="Select a cache mode"
+						onChange={(v: string): void => onChange({ cacheMode: v as CacheModeDTO })}
 						disabled={isReadOnly}
-						className={styles.fullWidth}
-						withPortal={false}
+						disabledTooltip={undefined}
 						testId="drawer-cache-mode"
 					/>
 				</div>
@@ -132,9 +158,10 @@ function ExtraPricingBuckets({
 
 			{!isReadOnly && !isExtraPricingBucketOpen && availableBuckets.length > 0 && (
 				<Button
+					size="md"
 					variant="dashed"
 					color="secondary"
-					className={styles.bucketAddBtn}
+					width="100%"
 					prefix={<Plus size={14} />}
 					onClick={(): void => setIsExtraPricingBucketOpen(true)}
 					testId="drawer-add-bucket-btn"

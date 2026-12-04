@@ -8,11 +8,12 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { Select, Spin, Tooltip } from 'antd';
-import { Badge } from '@signozhq/ui/badge';
+import { type RefSelectProps, Select, Spin } from 'antd';
+import { getActiveBuilder } from 'lib/query/builderSlot';
+import { Pill } from '@signozhq/ui/pill';
+import { TelemetrytypesFieldContextDTO } from 'api/generated/services/sigNoz.schemas';
 import cx from 'classnames';
 import {
-	DATA_TYPE_VS_ATTRIBUTE_VALUES_KEY,
 	OperatorConfigKeys,
 	OPERATORS,
 	QUERY_BUILDER_OPERATORS_BY_TYPES,
@@ -20,27 +21,17 @@ import {
 } from 'constants/queryBuilder';
 import { DEBOUNCE_DELAY } from 'constants/queryBuilderFilterConfig';
 import { LogsExplorerShortcuts } from 'constants/shortcuts/logsExplorerShortcuts';
-import { useDashboardVariablesByType } from 'hooks/dashboard/useDashboardVariablesByType';
+import { useDynamicVariableSuggestions } from 'hooks/dashboard/useDynamicVariableSuggestions';
 import { useKeyboardHotkeys } from 'hooks/hotkeys/useKeyboardHotkeys';
-import { WhereClauseConfig } from 'hooks/queryBuilder/useAutoComplete';
-import { useGetAggregateKeys } from 'hooks/queryBuilder/useGetAggregateKeys';
-import { useGetAggregateValues } from 'hooks/queryBuilder/useGetAggregateValues';
-import { useGetAttributeSuggestions } from 'hooks/queryBuilder/useGetAttributeSuggestions';
 import { validationMapper } from 'hooks/queryBuilder/useIsValidTag';
 import { operatorTypeMapper } from 'hooks/queryBuilder/useOperatorType';
 import { useQueryBuilder } from 'hooks/queryBuilder/useQueryBuilder';
+import { useRunQueryWithFilterItems } from 'hooks/queryBuilder/useRunQueryWithFilterItems';
+import { useFieldKeysSuggestion } from 'hooks/querySuggestions/useFieldKeysSuggestion';
+import { useFieldValuesSuggestion } from 'hooks/querySuggestions/useFieldValuesSuggestion';
 import useDebounceValue from 'hooks/useDebounce';
-import {
-	cloneDeep,
-	isArray,
-	isEmpty,
-	isEqual,
-	isObject,
-	isUndefined,
-	unset,
-} from 'lodash-es';
+import { isArray, isEmpty, isEqual, isObject, isUndefined } from 'lodash-es';
 import { ChevronDown, ChevronUp } from '@signozhq/icons';
-import type { BaseSelectRef } from 'rc-select';
 import {
 	BaseAutocompleteData,
 	DataTypes,
@@ -49,21 +40,27 @@ import {
 	IBuilderQuery,
 	TagFilter,
 } from 'types/api/queryBuilder/queryBuilderData';
-import { DataSource } from 'types/common/queryBuilder';
-import { popupContainer } from 'utils/selectPopupContainer';
+import {
+	DATA_SOURCE_TO_SIGNAL,
+	DataSource,
+	QUERY_SOURCE_TO_FIELD_SOURCE,
+} from 'types/common/queryBuilder';
+import { attributeTypeToFieldContext } from 'utils/fieldContext';
+import { getValuesForDataType } from 'utils/fieldValues';
+import { useSelectPopupContainer } from 'utils/selectPopupContainer';
 import { v4 as uuid } from 'uuid';
 
-import { selectStyle } from '../QueryBuilderSearch/config';
-import { PLACEHOLDER } from '../QueryBuilderSearch/constant';
-import { TypographyText } from '../QueryBuilderSearch/style';
+import { selectStyle } from './config';
+import { PLACEHOLDER } from './constant';
 import {
 	checkCommaInValue,
 	getOperatorFromValue,
 	getOperatorValue,
 	getTagToken,
 	isInNInOperator,
-} from '../QueryBuilderSearch/utils';
-import { filterByOperatorConfig } from '../utils';
+} from './utils';
+import { toAttributeKey } from '../GroupByFilter/utils';
+import { filterByOperatorConfig, getMetricNameForQuery } from '../utils';
 import QueryBuilderSearchDropdown from './QueryBuilderSearchDropdown';
 import SpanScopeSelector from './SpanScopeSelector';
 import Suggestions from './Suggestions';
@@ -77,6 +74,8 @@ export interface ITag {
 	value: (string | number | boolean)[] | string | number | boolean;
 }
 
+const SPAN_SEARCH_SCOPE_KEYS = ['isRoot', 'isEntryPoint'];
+
 interface CustomTagProps {
 	label: React.ReactNode;
 	value: string;
@@ -88,7 +87,6 @@ interface CustomTagProps {
 interface QueryBuilderSearchV2Props {
 	query: IBuilderQuery;
 	onChange: (value: TagFilter) => void;
-	whereClauseConfig?: WhereClauseConfig;
 	placeholder?: string;
 	className?: string;
 	suffixIcon?: React.ReactNode;
@@ -145,7 +143,6 @@ function QueryBuilderSearchV2(
 		placeholder,
 		className,
 		suffixIcon,
-		whereClauseConfig,
 		hardcodedAttributeKeys,
 		hasPopupContainer,
 		rootClassName,
@@ -157,11 +154,14 @@ function QueryBuilderSearchV2(
 		selectProps,
 	} = props;
 
+	const getPopupContainer = useSelectPopupContainer();
+
 	const { registerShortcut, deregisterShortcut } = useKeyboardHotkeys();
 
-	const { handleRunQuery, currentQuery } = useQueryBuilder();
+	const { currentQuery } = useQueryBuilder();
+	const runQuery = useRunQueryWithFilterItems();
 
-	const selectRef = useRef<BaseSelectRef>(null);
+	const selectRef = useRef<RefSelectProps>(null);
 
 	const [isOpen, setIsOpen] = useState<boolean>(false);
 
@@ -187,69 +187,14 @@ function QueryBuilderSearchV2(
 		[query.dataSource],
 	);
 
-	const memoizedSearchParams = useMemo(
-		() => [
-			searchValue,
-			query.dataSource,
-			query.aggregateOperator,
-			query.aggregateAttribute?.key,
-		],
-		[
-			searchValue,
-			query.dataSource,
-			query.aggregateOperator,
-			query.aggregateAttribute?.key,
-		],
-	);
-
-	const queryFiltersWithoutId = useMemo(
-		() => ({
-			...query.filters,
-			items: query.filters?.items.map((item) => {
-				const filterWithoutId = cloneDeep(item);
-				unset(filterWithoutId, 'id');
-				return filterWithoutId;
-			}),
-		}),
-		[query.filters],
-	);
-
-	const memoizedSuggestionsParams = useMemo(
-		() => [searchValue, query.dataSource, queryFiltersWithoutId],
-		[query.dataSource, queryFiltersWithoutId, searchValue],
-	);
-
-	const memoizedValueParams = useMemo(
-		() => [
-			query.aggregateOperator,
-			query.dataSource,
-			query.aggregateAttribute?.key,
-			currentFilterItem?.key?.key || '',
-			currentFilterItem?.key?.dataType,
-			currentFilterItem?.key?.type ?? '',
-			isArray(currentFilterItem?.value)
-				? currentFilterItem?.value?.[currentFilterItem.value.length - 1]
-				: currentFilterItem?.value,
-		],
-		[
-			query.aggregateOperator,
-			query.dataSource,
-			query.aggregateAttribute?.key,
-			currentFilterItem?.key?.key,
-			currentFilterItem?.key?.dataType,
-			currentFilterItem?.key?.type,
-			currentFilterItem?.value,
-		],
-	);
-
-	const searchParams = useDebounceValue(memoizedSearchParams, DEBOUNCE_DELAY);
-
-	const valueParams = useDebounceValue(memoizedValueParams, DEBOUNCE_DELAY);
-
-	const suggestionsParams = useDebounceValue(
-		memoizedSuggestionsParams,
+	const debouncedKeySearchText = useDebounceValue(
+		searchValue?.split(' ')[0] ?? '',
 		DEBOUNCE_DELAY,
 	);
+
+	const valueSearchText = isArray(currentFilterItem?.value)
+		? String(currentFilterItem?.value?.[currentFilterItem.value.length - 1] ?? '')
+		: currentFilterItem?.value?.toString() || '';
 
 	const isQueryEnabled = useMemo(() => {
 		if (currentState === DropdownState.ATTRIBUTE_KEY) {
@@ -261,58 +206,78 @@ function QueryBuilderSearchV2(
 		return false;
 	}, [currentState, query.aggregateAttribute?.dataType, query.dataSource]);
 
-	const dashboardDynamicVariables = useDashboardVariablesByType(
-		'DYNAMIC',
-		'values',
+	const dashboardDynamicVariables = useDynamicVariableSuggestions();
+
+	const signal = DATA_SOURCE_TO_SIGNAL[query.dataSource];
+	const source = QUERY_SOURCE_TO_FIELD_SOURCE[query.source ?? ''];
+	const metricName = getMetricNameForQuery(query);
+
+	const { data: fieldKeys, isFetching } = useFieldKeysSuggestion(
+		{
+			signal,
+			source,
+			metricName,
+			fieldContext: attributeTypeToFieldContext(query.aggregateAttribute?.type),
+			searchText: debouncedKeySearchText,
+		},
+		query.builderQueryType,
+		{
+			enabled: isQueryEnabled && !hardcodedAttributeKeys,
+			keepPreviousData: true,
+		},
 	);
 
-	const { data, isFetching } = useGetAggregateKeys(
-		{
-			searchText: searchValue?.split(' ')[0],
-			dataSource: query.dataSource,
-			aggregateOperator: query.aggregateOperator || '',
-			aggregateAttribute: query.aggregateAttribute?.key || '',
-			tagType: query.aggregateAttribute?.type ?? null,
-		},
-		{
-			queryKey: [searchParams],
-			enabled: isQueryEnabled && !isLogsDataSource && !hardcodedAttributeKeys,
-		},
+	// The legacy traces builder checks `exists` on the column only for keys marked as columns.
+	// Body JSON keys come back as bare paths, which the legacy builders read as top-level fields,
+	// and the span search scope selectors are not columns the legacy filter builder can read.
+	const attributeKeys = useMemo(
+		() =>
+			(fieldKeys ?? [])
+				.filter(
+					(fieldKey) =>
+						fieldKey.fieldContext !== TelemetrytypesFieldContextDTO.body &&
+						!(
+							fieldKey.fieldContext === TelemetrytypesFieldContextDTO.span &&
+							SPAN_SEARCH_SCOPE_KEYS.includes(fieldKey.name)
+						),
+				)
+				.map((fieldKey) => ({
+					...toAttributeKey(fieldKey),
+					isColumn:
+						fieldKey.fieldContext === TelemetrytypesFieldContextDTO.span ||
+						fieldKey.fieldContext === TelemetrytypesFieldContextDTO.log,
+				})),
+		[fieldKeys],
 	);
 
-	const { data: suggestionsData, isFetching: isFetchingSuggestions } =
-		useGetAttributeSuggestions(
-			{
-				searchText: searchValue?.split(' ')[0],
-				dataSource: query.dataSource,
-				filters: query.filters || { items: [], op: 'AND' },
-			},
-			{
-				queryKey: [suggestionsParams],
-				enabled: isQueryEnabled && isLogsDataSource,
-			},
-		);
+	const fieldValuesConfig = useMemo(
+		() => ({
+			signal,
+			source,
+			metricName,
+			name: currentFilterItem?.key?.key || '',
+			fieldContext: attributeTypeToFieldContext(currentFilterItem?.key?.type),
+			searchText: valueSearchText,
+		}),
+		[
+			signal,
+			source,
+			metricName,
+			currentFilterItem?.key?.key,
+			currentFilterItem?.key?.type,
+			valueSearchText,
+		],
+	);
 
-	const { data: attributeValues, isFetching: isFetchingAttributeValues } =
-		useGetAggregateValues(
-			{
-				aggregateOperator: query.aggregateOperator || '',
-				dataSource: query.dataSource,
-				aggregateAttribute: query.aggregateAttribute?.key || '',
-				attributeKey: currentFilterItem?.key?.key || '',
-				filterAttributeKeyDataType:
-					currentFilterItem?.key?.dataType ?? DataTypes.EMPTY,
-				tagType: currentFilterItem?.key?.type ?? '',
-				searchText: isArray(currentFilterItem?.value)
-					? String(currentFilterItem?.value?.[currentFilterItem.value.length - 1]) ||
-						''
-					: currentFilterItem?.value?.toString() || '',
-			},
-			{
-				enabled: currentState === DropdownState.ATTRIBUTE_VALUE,
-				queryKey: [valueParams],
-			},
-		);
+	const debouncedFieldValuesConfig = useDebounceValue(
+		fieldValuesConfig,
+		DEBOUNCE_DELAY,
+	);
+
+	const { data: fieldValues, isFetching: isFetchingAttributeValues } =
+		useFieldValuesSuggestion(debouncedFieldValuesConfig, query.builderQueryType, {
+			enabled: currentState === DropdownState.ATTRIBUTE_VALUE,
+		});
 
 	const handleDropdownSelect = useCallback(
 		(value: string) => {
@@ -467,42 +432,18 @@ function QueryBuilderSearchV2(
 			if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
 				event.preventDefault();
 				event.stopPropagation();
-				handleRunQuery();
+				runQuery();
 				setIsOpen(false);
 			}
 		},
-		[handleRunQuery, searchValue],
+		[runQuery, searchValue],
 	);
 
 	const handleOnBlur = useCallback((): void => {
 		if (searchValue) {
 			const operatorType =
 				operatorTypeMapper[currentFilterItem?.op || ''] || 'NOT_VALID';
-			// if key is added and operator is not present then convert to body CONTAINS key
 			if (
-				currentFilterItem?.key &&
-				isEmpty(currentFilterItem?.op) &&
-				whereClauseConfig?.customKey === 'body' &&
-				whereClauseConfig?.customOp === OPERATORS.CONTAINS
-			) {
-				// eslint-disable-next-line sonarjs/no-identical-functions
-				setTags((prev) => [
-					...prev,
-					{
-						key: {
-							key: 'body',
-							dataType: DataTypes.String,
-							type: '',
-							id: 'body--string----true',
-						},
-						op: OPERATORS.CONTAINS,
-						value: currentFilterItem?.key?.key,
-					},
-				]);
-				setCurrentFilterItem(undefined);
-				setSearchValue('');
-				setCurrentState(DropdownState.ATTRIBUTE_KEY);
-			} else if (
 				currentFilterItem?.op === OPERATORS.EXISTS ||
 				currentFilterItem?.op === OPERATORS.NOT_EXISTS
 			) {
@@ -544,8 +485,6 @@ function QueryBuilderSearchV2(
 		currentFilterItem?.op,
 		currentFilterItem?.value,
 		searchValue,
-		whereClauseConfig?.customKey,
-		whereClauseConfig?.customOp,
 	]);
 
 	// this useEffect takes care of tokenisation based on the search state
@@ -563,15 +502,13 @@ function QueryBuilderSearchV2(
 		if (tagKey && isUndefined(currentFilterItem?.key)) {
 			let currentRunningAttributeKey;
 			const isSuggestedKeyInAutocomplete =
-				suggestionsData?.payload?.attributes?.some(
-					(value) => value.key === tagKey.split(' ')[0],
-				);
+				isLogsDataSource &&
+				attributeKeys.some((value) => value.key === tagKey.split(' ')[0]);
 
 			if (isSuggestedKeyInAutocomplete) {
-				const allAttributesMatchingTheKey =
-					suggestionsData?.payload?.attributes?.filter(
-						(value) => value.key === tagKey.split(' ')[0],
-					) || [];
+				const allAttributesMatchingTheKey = attributeKeys.filter(
+					(value) => value.key === tagKey.split(' ')[0],
+				);
 
 				if (allAttributesMatchingTheKey?.length === 1) {
 					[currentRunningAttributeKey] = allAttributesMatchingTheKey;
@@ -678,9 +615,10 @@ function QueryBuilderSearchV2(
 		currentFilterItem,
 		currentFilterItem?.key,
 		currentFilterItem?.op,
-		suggestionsData?.payload?.attributes,
+		attributeKeys,
+		isLogsDataSource,
 		searchValue,
-		isFetchingSuggestions,
+		isFetching,
 		currentState,
 	]);
 
@@ -692,9 +630,7 @@ function QueryBuilderSearchV2(
 				// add the user typed option in the dropdown to select that and move ahead irrespective of the matches and all
 				setDropdownOptions([
 					...(!isEmpty(tagKey) &&
-					!suggestionsData?.payload?.attributes?.some((val) =>
-						isEqual(val.key, tagKey),
-					)
+					!attributeKeys.some((val) => isEqual(val.key, tagKey))
 						? [
 								{
 									label: tagKey,
@@ -706,10 +642,10 @@ function QueryBuilderSearchV2(
 								},
 							]
 						: []),
-					...(suggestionsData?.payload?.attributes?.map((key) => ({
+					...attributeKeys.map((key) => ({
 						label: key.key,
 						value: key,
-					})) || []),
+					})),
 				]);
 			} else if (hardcodedAttributeKeys) {
 				const filteredKeys = hardcodedAttributeKeys.filter((key) =>
@@ -727,7 +663,7 @@ function QueryBuilderSearchV2(
 				setDropdownOptions([
 					// Add user typed option if it doesn't exist in the payload
 					...(tagKey.trim().length > 0 &&
-					!data?.payload?.attributeKeys?.some((val) => val.key === tagKey)
+					!attributeKeys.some((val) => val.key === tagKey)
 						? [
 								{
 									label: tagKey,
@@ -740,10 +676,10 @@ function QueryBuilderSearchV2(
 							]
 						: []),
 					// Map existing attribute keys from payload
-					...(data?.payload?.attributeKeys?.map((key) => ({
+					...attributeKeys.map((key) => ({
 						label: key.key,
 						value: key,
-					})) || []),
+					})),
 				]);
 			}
 		}
@@ -754,10 +690,14 @@ function QueryBuilderSearchV2(
 
 			let operatorOptions;
 			if (currentFilterItem?.key?.dataType) {
-				operatorOptions = QUERY_BUILDER_OPERATORS_BY_TYPES[
-					currentFilterItem.key
-						.dataType as keyof typeof QUERY_BUILDER_OPERATORS_BY_TYPES
-				].map((operator) => ({
+				// Fallback to universal suggestions if no match found for currentFilter dataType
+				const operatorsForDataType =
+					QUERY_BUILDER_OPERATORS_BY_TYPES[
+						currentFilterItem.key
+							.dataType as keyof typeof QUERY_BUILDER_OPERATORS_BY_TYPES
+					] ?? QUERY_BUILDER_OPERATORS_BY_TYPES.universal;
+
+				operatorOptions = operatorsForDataType.map((operator) => ({
 					label: operator,
 					value: operator,
 				}));
@@ -804,15 +744,14 @@ function QueryBuilderSearchV2(
 				values.push(tagValue);
 			}
 
-			if (attributeValues?.payload) {
-				const dataType = currentFilterItem?.key?.dataType || DataTypes.String;
-				const key = DATA_TYPE_VS_ATTRIBUTE_VALUES_KEY[dataType];
-				values.push(...(attributeValues?.payload?.[key] || []));
+			if (fieldValues) {
+				values.push(
+					...getValuesForDataType(fieldValues, currentFilterItem?.key?.dataType),
+				);
 
 				// here we want to suggest the variable name matching with the key here, we will go over the dynamic variables for the keys
-				const variableName = dashboardDynamicVariables?.find(
-					(variable) =>
-						variable?.dynamicVariablesAttribute === currentFilterItem?.key?.key,
+				const variableName = dashboardDynamicVariables.find(
+					(variable) => variable.attribute === currentFilterItem?.key?.key,
 				)?.name;
 
 				if (variableName) {
@@ -832,13 +771,12 @@ function QueryBuilderSearchV2(
 		}
 	}, [
 		hardcodedAttributeKeys,
-		attributeValues?.payload,
+		fieldValues,
 		currentFilterItem?.key?.dataType,
 		currentState,
-		data?.payload?.attributeKeys,
+		attributeKeys,
 		isLogsDataSource,
 		searchValue,
-		suggestionsData?.payload?.attributes,
 		operatorConfigKey,
 		currentFilterItem?.key?.key,
 		dashboardDynamicVariables,
@@ -883,14 +821,10 @@ function QueryBuilderSearchV2(
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [query]);
 
-	const isLastQuery = useMemo(
-		() =>
-			isEqual(
-				currentQuery.builder.queryData[currentQuery.builder.queryData.length - 1],
-				query,
-			),
-		[currentQuery, query],
-	);
+	const isLastQuery = useMemo(() => {
+		const { queryData } = getActiveBuilder(currentQuery);
+		return isEqual(queryData[queryData.length - 1], query);
+	}, [currentQuery, query]);
 
 	useEffect(() => {
 		if (isLastQuery) {
@@ -907,8 +841,8 @@ function QueryBuilderSearchV2(
 	}, [deregisterShortcut, isLastQuery, registerShortcut]);
 
 	const loading = useMemo(
-		() => isFetching || isFetchingAttributeValues || isFetchingSuggestions,
-		[isFetching, isFetchingAttributeValues, isFetchingSuggestions],
+		() => isFetching || isFetchingAttributeValues,
+		[isFetching, isFetchingAttributeValues],
 	);
 
 	const isMetricsDataSource = useMemo(
@@ -951,35 +885,15 @@ function QueryBuilderSearchV2(
 			setTags((prev) => prev.filter((t) => !isEqual(t, tagDetails)));
 		};
 
-		const isDisabled = !!searchValue;
-
 		return (
-			<span className="qb-search-bar-tokenised-tags">
-				<Badge
-					color="vanilla"
-					className={tagDetails?.key?.type || ''}
-					closable={!searchValue && closable}
-					onClose={(e): void => {
-						e.preventDefault();
-						onCloseHandler();
-					}}
-				>
-					<Tooltip title={chipValue}>
-						<TypographyText
-							className="qb-tag-text"
-							$isInNin={isInNin}
-							$isEnabled={!!searchValue}
-							onClick={(): void => {
-								if (!isDisabled) {
-									tagEditHandler(value);
-								}
-							}}
-						>
-							{chipValue}
-						</TypographyText>
-					</Tooltip>
-				</Badge>
-			</span>
+			<Pill.Closeable
+				disabled={!!searchValue || !closable}
+				maxWidth={isInNin ? '10rem' : '100%'}
+				onClick={(): void => tagEditHandler(value)}
+				onClose={onCloseHandler}
+			>
+				{chipValue}
+			</Pill.Closeable>
 		);
 	};
 
@@ -989,7 +903,7 @@ function QueryBuilderSearchV2(
 				{...selectProps}
 				data-testid={'qb-search-select'}
 				ref={selectRef}
-				{...(hasPopupContainer ? { getPopupContainer: popupContainer } : {})}
+				{...(hasPopupContainer ? { getPopupContainer } : {})}
 				{...(maxTagCount ? { maxTagCount } : {})}
 				key={queryTags.join('.')}
 				virtual={false}
@@ -1038,7 +952,7 @@ function QueryBuilderSearchV2(
 							setTags((prev) => [...prev, ...(val.items as ITag[])]);
 						}}
 						searchValue={searchValue}
-						exampleQueries={suggestionsData?.payload?.example_queries || []}
+						exampleQueries={[]}
 						tags={tags}
 						currentFilterItem={currentFilterItem}
 						isLogsDataSource={isLogsDataSource}
@@ -1083,7 +997,6 @@ QueryBuilderSearchV2.defaultProps = {
 	placeholder: PLACEHOLDER,
 	className: '',
 	suffixIcon: null,
-	whereClauseConfig: {},
 	hasPopupContainer: true,
 	rootClassName: '',
 	hardcodedAttributeKeys: undefined,

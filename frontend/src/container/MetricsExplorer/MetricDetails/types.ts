@@ -1,8 +1,4 @@
 import {
-	MetricsexplorertypesMetricAlertDTO,
-	MetricsexplorertypesMetricAttributeDTO,
-	MetricsexplorertypesMetricDashboardDTO,
-	MetricsexplorertypesMetricHighlightsResponseDTO,
 	MetricsexplorertypesMetricMetadataDTO,
 	MetrictypesTemporalityDTO,
 	MetrictypesTypeDTO,
@@ -35,6 +31,7 @@ export interface AllAttributesProps {
 	metricName: string;
 	metricType: MetrictypesTypeDTO | undefined;
 	isMonotonic?: boolean;
+	temporality?: MetrictypesTemporalityDTO;
 	minTime?: number;
 	maxTime?: number;
 }
@@ -50,12 +47,6 @@ export interface AllAttributesEmptyTextProps {
 	refetchAttributes: () => void;
 }
 
-export type MetricHighlight = MetricsexplorertypesMetricHighlightsResponseDTO;
-
-export type MetricAlert = MetricsexplorertypesMetricAlertDTO;
-
-export type MetricDashboard = MetricsexplorertypesMetricDashboardDTO;
-
 export type MetricMetadata = MetricsexplorertypesMetricMetadataDTO;
 export interface MetricMetadataFormState {
 	type: MetrictypesTypeDTO;
@@ -64,8 +55,6 @@ export interface MetricMetadataFormState {
 	unit: string;
 	isMonotonic: boolean;
 }
-
-export type MetricAttribute = MetricsexplorertypesMetricAttributeDTO;
 
 export enum TableFields {
 	DESCRIPTION = 'description',

@@ -1,0 +1,34 @@
+.formSpace {
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+
+.infoItemContainer {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.nameIconInput {
+	display: flex;
+	gap: 4px;
+}
+
+// The image-picker owns its size/background; here we only round the left edge so
+// it joins flush with the name input to its right.
+.dashboardImageInput {
+	--select-trigger-border-radius: 2px 0px 0px 2px;
+}
+
+// Flat left corners on the name Input so it joins flush with the image picker.
+.dashboardNameInput {
+	flex: 1;
+	min-width: 0;
+	--input-border-radius: 0px 2px 2px 0px;
+}
+
+.descriptionTextArea {
+	border-radius: 2px;
+	border: 1px solid var(--l2-border);
+}

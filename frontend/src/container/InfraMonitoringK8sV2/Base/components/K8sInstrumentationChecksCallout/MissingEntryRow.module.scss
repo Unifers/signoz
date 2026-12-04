@@ -1,0 +1,18 @@
+.entryRow {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	color: var(--l1-foreground);
+
+	--divider-border: var(--callout-warning-border);
+}
+
+.missingIcon {
+	color: var(--warning-background);
+	flex-shrink: 0;
+}
+
+.linkIcon {
+	margin-left: 4px;
+}

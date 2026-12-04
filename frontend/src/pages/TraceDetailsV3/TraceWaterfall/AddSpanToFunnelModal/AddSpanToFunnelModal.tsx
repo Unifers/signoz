@@ -165,13 +165,14 @@ function AddSpanToFunnelModal({
 		<div className={styles.root}>
 			{!!filteredData?.length && (
 				<div className={styles.search}>
-					<Input
-						className={styles.searchInput}
-						placeholder="Search by name, description, or tags..."
-						prefix={<Search size={12} />}
-						value={searchQuery}
-						onChange={handleSearch}
-					/>
+					<div className={styles.searchInput}>
+						<Input
+							placeholder="Search by name, description, or tags..."
+							prefix={<Search size={12} />}
+							value={searchQuery}
+							onChange={handleSearch}
+						/>
+					</div>
 				</div>
 			)}
 			<div className={styles.list}>
@@ -204,9 +205,9 @@ function AddSpanToFunnelModal({
 	const renderDetailsView = ({ span }: { span: SpanV3 }): JSX.Element => (
 		<div className={cx(styles.root, styles.isDetails)}>
 			<Button
+				size="md"
 				variant="ghost"
 				color="secondary"
-				className={styles.backButton}
 				onClick={handleBack}
 				prefix={<ArrowLeft size={14} />}
 			>
@@ -251,20 +252,24 @@ function AddSpanToFunnelModal({
 				activeView === ModalView.DETAILS
 					? [
 							<Button
+								disabledTooltip="No changes to discard"
+								size="md"
 								variant="outlined"
 								color="secondary"
 								key="discard"
 								onClick={handleDiscard}
-								className={styles.discardButton}
 								disabled={!isUnsavedChanges}
 							>
 								Discard
 							</Button>,
 							<Button
+								disabledTooltip="No changes to save"
+								size="md"
 								key="save"
+								testId="add-span-save-btn"
 								variant="solid"
 								color="primary"
-								className={styles.saveButton}
+								width="135px"
 								onClick={handleSaveFunnel}
 								disabled={!isUnsavedChanges}
 								prefix={<Check size={14} />}
@@ -274,10 +279,10 @@ function AddSpanToFunnelModal({
 						]
 					: [
 							<Button
+								size="md"
 								key="create"
 								variant="outlined"
 								color="secondary"
-								className={styles.createButton}
 								onClick={handleCreateNewClick}
 								prefix={<Plus size={14} />}
 							>

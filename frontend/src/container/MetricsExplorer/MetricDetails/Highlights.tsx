@@ -1,6 +1,6 @@
 import { Color } from '@signozhq/design-tokens';
 import { Button, Spin } from 'antd';
-import { TooltipSimple } from '@signozhq/ui/tooltip';
+import { Tooltip } from '@signozhq/ui/tooltip';
 import { Typography } from '@signozhq/ui/typography';
 import { useGetMetricHighlights } from 'api/generated/services/metrics';
 import { DATE_TIME_FORMATS } from 'constants/dateTimeFormats';
@@ -13,10 +13,6 @@ import {
 	formatNumberToCompactFormat,
 	formatTimestampToReadableDate,
 } from './utils';
-
-const TOOLTIP_CONTENT_PROPS = {
-	className: 'metric-highlights-tooltip-content',
-};
 
 function Highlights({ metricName }: HighlightsProps): JSX.Element {
 	const {
@@ -62,9 +58,16 @@ function Highlights({ metricName }: HighlightsProps): JSX.Element {
 					data-testid="metric-highlights-error-state"
 				>
 					<Info size={16} color={Color.BG_CHERRY_500} />
-					<Typography.Text>
+					<Typography
+						variant="paragraph"
+						size="base"
+						weight="regular"
+						color="inherit"
+						as="span"
+						textOverflow="wrap"
+					>
 						Something went wrong while fetching metric highlights
-					</Typography.Text>
+					</Typography>
 					<Button
 						type="link"
 						size="large"
@@ -82,65 +85,100 @@ function Highlights({ metricName }: HighlightsProps): JSX.Element {
 	return (
 		<div className="metric-details-content-grid">
 			<div className="labels-row">
-				<Typography.Text color="muted" className="metric-details-grid-label">
+				<Typography
+					variant="paragraph"
+					size="small"
+					weight="regular"
+					color="secondary"
+					as="span"
+					textOverflow="wrap"
+				>
 					SAMPLES
-				</Typography.Text>
-				<Typography.Text color="muted" className="metric-details-grid-label">
+				</Typography>
+				<Typography
+					variant="paragraph"
+					size="small"
+					weight="regular"
+					color="secondary"
+					as="span"
+					textOverflow="wrap"
+				>
 					TIME SERIES
-				</Typography.Text>
-				<Typography.Text color="muted" className="metric-details-grid-label">
+				</Typography>
+				<Typography
+					variant="paragraph"
+					size="small"
+					weight="regular"
+					color="secondary"
+					as="span"
+					textOverflow="wrap"
+				>
 					LAST RECEIVED
-				</Typography.Text>
+				</Typography>
 			</div>
 			<div className="values-row">
 				{isLoadingMetricHighlights ? (
 					<div className="metric-highlights-loading-inline">
 						<Spin size="small" />
-						<Typography.Text color="muted">Loading metric stats</Typography.Text>
+						<Typography
+							variant="paragraph"
+							size="base"
+							weight="regular"
+							color="secondary"
+							as="span"
+							textOverflow="wrap"
+						>
+							Loading metric stats
+						</Typography>
 					</div>
 				) : (
 					<>
-						<Typography.Text
-							className="metric-details-grid-value"
+						<Typography
+							variant="paragraph"
+							size="base"
+							weight="regular"
+							color="inherit"
+							as="span"
+							textOverflow="wrap"
 							data-testid="metric-highlights-data-points"
 						>
-							<TooltipSimple
-								title={metricHighlights?.dataPoints?.toLocaleString()}
-								tooltipContentProps={TOOLTIP_CONTENT_PROPS}
-								arrow
-							>
+							<Tooltip title={metricHighlights?.dataPoints?.toLocaleString()}>
 								<span>
 									{formatNumberIntoHumanReadableFormat(
 										metricHighlights?.dataPoints ?? 0,
 									)}
 								</span>
-							</TooltipSimple>
-						</Typography.Text>
-						<Typography.Text
-							className="metric-details-grid-value"
+							</Tooltip>
+						</Typography>
+						<Typography
+							variant="paragraph"
+							size="base"
+							weight="regular"
+							color="inherit"
+							as="span"
+							textOverflow="wrap"
 							data-testid="metric-highlights-time-series-total"
 						>
-							<TooltipSimple
+							<Tooltip
 								title="Active time series are those that have received data points in the last 1 hour."
 								side="top"
-								tooltipContentProps={TOOLTIP_CONTENT_PROPS}
-								arrow
 							>
 								<span>{`${timeSeriesTotal} total ⎯ ${timeSeriesActive} active`}</span>
-							</TooltipSimple>
-						</Typography.Text>
-						<Typography.Text
-							className="metric-details-grid-value"
+							</Tooltip>
+						</Typography>
+						<Typography
+							variant="paragraph"
+							size="base"
+							weight="regular"
+							color="inherit"
+							as="span"
+							textOverflow="wrap"
 							data-testid="metric-highlights-last-received"
 						>
-							<TooltipSimple
-								title={lastReceivedTooltipText}
-								tooltipContentProps={TOOLTIP_CONTENT_PROPS}
-								arrow
-							>
+							<Tooltip title={lastReceivedTooltipText}>
 								<span>{lastReceivedText}</span>
-							</TooltipSimple>
-						</Typography.Text>
+							</Tooltip>
+						</Typography>
 					</>
 				)}
 			</div>

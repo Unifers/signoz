@@ -13,15 +13,10 @@
 
 .option {
 	color: var(--l1-foreground) !important;
-	font-size: 13px !important;
 	white-space: normal !important;
 	word-break: break-word;
 	display: flex !important;
 	align-items: flex-start !important;
-}
-
-.submit {
-	margin-top: 2px;
 }
 
 .answered {

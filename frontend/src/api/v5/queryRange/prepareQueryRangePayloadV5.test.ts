@@ -14,11 +14,17 @@ import {
 	QueryBuilderFormula as V5QueryBuilderFormula,
 	QueryEnvelope,
 	QueryRangePayloadV5,
+	RequestType,
 } from 'types/api/v5/queryRange';
 import { EQueryType } from 'types/common/dashboard';
 import { DataSource, ReduceOperators } from 'types/common/queryBuilder';
 
-import { prepareQueryRangePayloadV5 } from './prepareQueryRangePayloadV5';
+import {
+	convertBuilderQueriesToV5,
+	createAggregation,
+	mapPanelTypeToRequestType,
+	prepareQueryRangePayloadV5,
+} from './prepareQueryRangePayloadV5';
 
 jest.mock('lib/getStartEndRangeTime', () => ({
 	__esModule: true,
@@ -637,6 +643,28 @@ describe('prepareQueryRangePayloadV5', () => {
 		);
 	});
 
+	it('sends source audit on a logs query that targets audit', () => {
+		const [envelope] = convertBuilderQueriesToV5(
+			{
+				A: baseBuilderQuery({ dataSource: DataSource.LOGS, source: 'audit' }),
+			},
+			'raw',
+		);
+
+		expect(envelope.spec).toMatchObject({ signal: 'logs', source: 'audit' });
+	});
+
+	it('sends no source on a plain logs query', () => {
+		const [envelope] = convertBuilderQueriesToV5(
+			{
+				A: baseBuilderQuery({ dataSource: DataSource.LOGS, source: '' }),
+			},
+			'raw',
+		);
+
+		expect(envelope.spec).not.toHaveProperty('source');
+	});
+
 	it('builds payload for builder queries with filters array but no filter expression', () => {
 		const props: GetQueryResultsProps = {
 			query: {
@@ -897,5 +925,160 @@ describe('prepareQueryRangePayloadV5', () => {
 		) as QueryEnvelope;
 		const logSpec = builderQuery.spec as LogBuilderQuery;
 		expect(logSpec.filter).toStrictEqual({ expression: '' });
+	});
+
+	it('sends the AI slot as builder_ai_query envelopes, ignoring builder', () => {
+		const props: GetQueryResultsProps = {
+			query: {
+				queryType: EQueryType.AI_QUERY_BUILDER,
+				id: 'q-ai',
+				unit: undefined,
+				promql: [],
+				clickhouse_sql: [],
+				builder: {
+					queryData: [baseBuilderQuery({ queryName: 'M' })],
+					queryFormulas: [],
+					queryTraceOperator: [],
+				},
+				builder_ai_query: {
+					queryData: [
+						baseBuilderQuery({ queryName: 'A', dataSource: DataSource.TRACES }),
+					],
+					queryFormulas: [],
+					queryTraceOperator: [],
+				},
+			},
+			graphType: PANEL_TYPES.TIME_SERIES,
+			selectedTime: 'GLOBAL_TIME',
+			start,
+			end,
+		};
+
+		const { queries } =
+			prepareQueryRangePayloadV5(props).queryPayload.compositeQuery;
+		expect(
+			queries.map((q) => [q.type, (q.spec as { name: string }).name]),
+		).toStrictEqual([['builder_ai_query', 'A']]);
+	});
+});
+
+describe('mapPanelTypeToRequestType', () => {
+	it('sends a scatter plot as scalar, like a table', () => {
+		expect(mapPanelTypeToRequestType(PANEL_TYPES.SCATTER)).toBe('scalar');
+	});
+});
+
+describe('convertBuilderQueriesToV5 having normalization', () => {
+	const buildSpec = (having: unknown): MetricBuilderQuery => {
+		const [envelope] = convertBuilderQueriesToV5(
+			{
+				A: {
+					dataSource: DataSource.METRICS,
+					queryName: 'A',
+					aggregations: [{ metricName: 'm', spaceAggregation: 'p99' }],
+					having,
+				} as unknown as IBuilderQuery,
+			},
+			'time_series',
+			PANEL_TYPES.TIME_SERIES,
+		);
+		return envelope.spec as MetricBuilderQuery;
+	};
+
+	it.each([
+		['a legacy V4 array', []],
+		['a blank empty-object having', { expression: '' }],
+		['a whitespace-only having', { expression: '   ' }],
+		['a nullish having', undefined],
+	])('drops %s (serializes to undefined)', (_label, having) => {
+		expect(buildSpec(having).having).toBeUndefined();
+	});
+
+	it('preserves a real having expression', () => {
+		expect(buildSpec({ expression: 'count() > 5' }).having).toStrictEqual({
+			expression: 'count() > 5',
+		});
+	});
+});
+
+describe('convertBuilderQueriesToV5 builder query type', () => {
+	const buildEnvelope = (
+		builderQueryType: IBuilderQuery['builderQueryType'],
+		requestType: RequestType,
+	): QueryEnvelope => {
+		const [envelope] = convertBuilderQueriesToV5(
+			{
+				A: {
+					dataSource: DataSource.TRACES,
+					queryName: 'A',
+					builderQueryType,
+				} as unknown as IBuilderQuery,
+			},
+			requestType,
+		);
+		return envelope;
+	};
+
+	it.each<[RequestType]>([
+		['trace'],
+		['raw'],
+		['time_series'],
+		['scalar'],
+		['distribution'],
+	])('sends builder_ai_query for the %s request type', (requestType) => {
+		expect(buildEnvelope('builder_ai_query', requestType).type).toBe(
+			'builder_ai_query',
+		);
+	});
+
+	it.each<[string, IBuilderQuery['builderQueryType']]>([
+		['an unmarked query', undefined],
+		['an explicitly generic query', 'builder_query'],
+	])('sends builder_query for %s', (_label, builderQueryType) => {
+		expect(buildEnvelope(builderQueryType, 'trace').type).toBe('builder_query');
+	});
+});
+
+describe('createAggregation fallback', () => {
+	const logsQuery = (expression: string): Partial<IBuilderQuery> => ({
+		dataSource: DataSource.LOGS,
+		aggregations: [{ expression }],
+	});
+
+	it('sends no aggregation for a heatmap with no field', () => {
+		expect(createAggregation(logsQuery(''), PANEL_TYPES.HEATMAP)).toStrictEqual(
+			[],
+		);
+	});
+
+	it('reads a field on a heatmap and turns it into count() elsewhere', () => {
+		expect(
+			createAggregation(logsQuery('duration_nano'), PANEL_TYPES.HEATMAP),
+		).toStrictEqual([{ expression: 'duration_nano' }]);
+		expect(
+			createAggregation(logsQuery('duration_nano'), PANEL_TYPES.TIME_SERIES),
+		).toStrictEqual([{ expression: 'count()' }]);
+	});
+
+	it('still defaults other panels to count()', () => {
+		expect(
+			createAggregation(logsQuery(''), PANEL_TYPES.TIME_SERIES),
+		).toStrictEqual([{ expression: 'count()' }]);
+	});
+
+	it('sends the field of a logs heatmap query', () => {
+		const [envelope] = convertBuilderQueriesToV5(
+			{
+				A: {
+					...logsQuery('duration_nano'),
+					queryName: 'A',
+				} as IBuilderQuery,
+			},
+			mapPanelTypeToRequestType(PANEL_TYPES.HEATMAP),
+			PANEL_TYPES.HEATMAP,
+		);
+		expect((envelope.spec as LogBuilderQuery).aggregations).toStrictEqual([
+			{ expression: 'duration_nano' },
+		]);
 	});
 });

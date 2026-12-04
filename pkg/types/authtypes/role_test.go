@@ -13,8 +13,8 @@ import (
 // returns the role set the test wants and surfaces the user-id it was called
 // with so tests can assert the helper extracted it from Claims.
 type fakeGetter struct {
-	roles    []*UserRole
-	err      error
+	roles      []*UserRole
+	err        error
 	calledWith valuer.UUID
 }
 
@@ -351,6 +351,7 @@ func TestAllProjectsMarkerConstant(t *testing.T) {
 		t.Fatalf("modern 'All Services' should match IsAllProjects")
 	}
 }
+
 // fakeServiceAccountGetter also resolves service-account roles, like user.Getter.
 type fakeServiceAccountGetter struct {
 	fakeGetter

@@ -22,7 +22,7 @@ import listUserPreferences from 'api/v1/user/preferences/list';
 import getUserVersion from 'api/v1/version/get';
 import { LOCALSTORAGE } from 'constants/localStorage';
 import dayjs from 'dayjs';
-import useActiveLicenseV3 from 'hooks/useActiveLicenseV3/useActiveLicenseV3';
+import useActiveLicense from 'hooks/useActiveLicense/useActiveLicense';
 import {
 	IsAdminPermission,
 	IsEditorPermission,
@@ -216,19 +216,19 @@ export function AppProvider({ children }: PropsWithChildren): JSX.Element {
 		}
 	}, [userData, isFetchingUserData]);
 
-	// fetcher for licenses v3
+	// fetcher for the active license
 	const {
 		data: activeLicenseData,
 		isFetching: isFetchingActiveLicense,
 		error: activeLicenseFetchError,
 		refetch: activeLicenseRefetch,
-	} = useActiveLicenseV3(isLoggedIn);
+	} = useActiveLicense(isLoggedIn);
 	useEffect(() => {
-		if (!isFetchingActiveLicense && activeLicenseData && activeLicenseData.data) {
-			setActiveLicense(activeLicenseData.data);
+		if (!isFetchingActiveLicense && activeLicenseData) {
+			setActiveLicense(activeLicenseData);
 
 			const trialInfo: TrialInfo = {
-				trialStart: activeLicenseData.data.valid_from,
+				trialStart: activeLicenseData.validFrom,
 				trialEnd: dayjs().add(10, 'years').unix(),
 				onTrial: true,
 				workSpaceBlock: false,
@@ -296,22 +296,32 @@ export function AppProvider({ children }: PropsWithChildren): JSX.Element {
 	}, [orgPreferencesData, isFetchingOrgPreferences]);
 
 	// now since org preferences data is dependent on user being loaded as well so we added extra safety net for user.email to be set as well
-	const { data: userPreferencesData, isFetching: isFetchingUserPreferences } =
-		useQuery({
-			queryFn: () => listUserPreferences(),
-			queryKey: ['getAllUserPreferences', 'app-context'],
-			enabled: !!isLoggedIn && !!user.email,
-		});
+	const {
+		data: userPreferencesData,
+		isFetching: isFetchingUserPreferencesQuery,
+		isIdle: isUserPreferencesQueryIdle,
+	} = useQuery({
+		queryFn: () => listUserPreferences(),
+		queryKey: ['getAllUserPreferences', 'app-context'],
+		enabled: !!isLoggedIn && !!user.email,
+	});
 
 	useEffect(() => {
 		if (
 			userPreferencesData &&
 			userPreferencesData.data &&
-			!isFetchingUserPreferences
+			!isFetchingUserPreferencesQuery
 		) {
 			setUserPreferences(userPreferencesData.data);
 		}
-	}, [userPreferencesData, isFetchingUserPreferences, isLoggedIn]);
+	}, [userPreferencesData, isFetchingUserPreferencesQuery, isLoggedIn]);
+
+	// Idle means waiting for `user.email`, unless `/users/me` failed and it never
+	// arrives.
+	const isFetchingUserPreferences =
+		isFetchingUserPreferencesQuery ||
+		(isUserPreferencesQueryIdle && !userFetchError) ||
+		(!!userPreferencesData?.data && userPreferences === null);
 
 	function updateUser(user: IUser): void {
 		setDefaultUser((prev) => ({
@@ -429,6 +439,7 @@ export function AppProvider({ children }: PropsWithChildren): JSX.Element {
 			isFetchingHosts,
 			isFetchingFeatureFlags,
 			isFetchingOrgPreferences,
+			isFetchingUserPreferences,
 			userFetchError,
 			activeLicenseFetchError,
 			hostsFetchError,
@@ -459,6 +470,7 @@ export function AppProvider({ children }: PropsWithChildren): JSX.Element {
 			isFetchingHosts,
 			isFetchingFeatureFlags,
 			isFetchingOrgPreferences,
+			isFetchingUserPreferences,
 			isFetchingUser,
 			isLoggedIn,
 			hostsData,
